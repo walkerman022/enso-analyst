@@ -1,0 +1,13 @@
+{
+  "description": "难样本：双意图、指代模糊、未来/当前歧义、多工具组合。判据是期望工具集合被覆盖，不要求顺序。",
+  "cases": [
+    {"q": "今年冬天冷不冷？顺便看看 2015 年那次峰值多少", "expect": ["search_knowledge", "find_oni_extremes"]},
+    {"q": "最近这个事到底算不算", "expect": ["describe_enso_state"]},
+    {"q": "帮我看看数据", "expect": ["fetch_enso_index"]},
+    {"q": "1997 和 2015 哪个强，另外现在呢", "expect": ["find_oni_extremes", "fetch_enso_index"]},
+    {"q": "厄尔尼诺是不是要来了", "expect": ["predict_enso"]},
+    {"q": "给我画个图，再解释下为什么", "expect": ["plot_enso_trend", "search_knowledge"]},
+    {"q": "SOI 和 ONI 有什么区别", "expect": ["search_knowledge"]},
+    {"q": "上个月和这个月比呢", "expect": ["fetch_oni"]}
+  ]
+}

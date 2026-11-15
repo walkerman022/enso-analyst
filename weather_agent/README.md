@@ -61,7 +61,8 @@ python -m weather_agent.knowledge.build_index      # 构建/更新知识库索�
 | `checks/check_stage1.py` | 代码级验收（151 项，普通脚本，不用 pytest） |
 | `checks/eval_council.py` | 会商评估（结构 / 数值可追溯 / 关键词） |
 | `checks/eval_knowledge.py` | 知识问答评估（引用存在 / 不编造引用 / 关键词 / 拒答） |
-| `checks/eval_tools.py` | 工具调用准确率（20 条标注，BFCL 思路） |
+| `checks/eval_tools.py` | 工具调用准确率（20 条单意图标注） |
+| `checks/eval_tool_hard.py` | 难样本：双意图/模糊指代/未来歧义（8 条） |
 | `checks/eval_stability.py` | 稳定性（5 题 × 3 次，核心数值一致） |
 | `checks/metrics_report.py` | 度量报表（P50/P95 延迟、轮次、token、护栏率） |
 | `checks/eval_cache.py` | 缓存实测（命中率、逐字一致、失效） |

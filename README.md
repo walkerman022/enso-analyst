@@ -41,6 +41,7 @@ Not covered: qualitative claims and undefined comparison statements.
 | Code-level | ledger binding, compaction, isolation, budget, cache, prediction, web fallback | 159 assertions |
 | End-to-end | answer correctness (data / knowledge / council / prediction) | 26 cases |
 | Tool choice | expected tool appears in the call sequence | 20 labels |
+| Tool choice (hard) | multi-intent, vague reference, future/current ambiguity | 8 cases |
 | Retrieval | recall@4 / MRR / nDCG@4 on labeled queries, plus out-of-domain false positives | 30 + 10 queries |
 | Faithfulness | cited claims supported by the cited chunk | 8 answers / 73 claims |
 | Stability | same question, three runs, core values agree | 5 questions × 3 |
@@ -83,7 +84,7 @@ Forecasting requires the model environment configured in `weather_agent/models.j
 ```
 weather_agent/
   agent.py            assembly: instructions, tools, budget, guardrails
-  prompts.py          17 rules, including forecast/observation separation
+  prompts.py          19 rules, including forecast/observation separation
   evidence.py         ledger (value + source + field + object), scoped per role
   number_check.py     five-level verification + citation checks
   cache.py            TTL text cache for upstream data
