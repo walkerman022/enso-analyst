@@ -42,7 +42,23 @@ def _connect() -> sqlite3.Connection:
         )
         """
     )
+    # 单调版本号：每次偏好写入/删除都 +1，避免"删掉后版本回退"导致旧缓存复活
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS meta (
+            key TEXT PRIMARY KEY,
+            value INTEGER NOT NULL
+        )
+        """
+    )
     return connection
+
+
+def _bump_version(connection: sqlite3.Connection) -> int:
+    connection.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('prefs_version', 0)")
+    connection.execute("UPDATE meta SET value = value + 1 WHERE key = 'prefs_version'")
+    row = connection.execute("SELECT value FROM meta WHERE key = 'prefs_version'").fetchone()
+    return int(row["value"]) if row else 0
 
 
 def _now() -> str:
@@ -64,6 +80,7 @@ def remember(key: str, value: str) -> dict[str, Any]:
             """,
             (key, value, _now()),
         )
+        _bump_version(connection)
     _invalidate_cache("prefs")
     return {"key": key, "value": value, "action": "saved"}
 
@@ -71,6 +88,8 @@ def remember(key: str, value: str) -> dict[str, Any]:
 def forget(key: str) -> dict[str, Any]:
     with closing(_connect()) as connection, connection:
         cursor = connection.execute("DELETE FROM preferences WHERE key = ?", ((key or "").strip(),))
+        if cursor.rowcount:
+            _bump_version(connection)
     if cursor.rowcount:
         _invalidate_cache("prefs")
     return {"key": key, "action": "deleted" if cursor.rowcount else "not_found"}
@@ -121,9 +140,7 @@ def preference_block(limit: int = MAX_INJECT) -> str:
 
 
 def version() -> str:
-    """偏好版本：条数 + 最新更新时间。用于提示缓存的键，偏好一变键就变。"""
+    """偏好版本：单调递增计数器。每次写入/删除 +1，只增不减。"""
     with closing(_connect()) as connection:
-        row = connection.execute(
-            "SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), '') AS latest FROM preferences"
-        ).fetchone()
-    return f"{row['n']}@{row['latest']}" if row else "0@"
+        row = connection.execute("SELECT value FROM meta WHERE key = 'prefs_version'").fetchone()
+    return str(int(row["value"]) if row else 0)

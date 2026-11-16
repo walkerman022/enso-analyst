@@ -38,7 +38,7 @@ Not covered: qualitative claims and undefined comparison statements.
 
 | Layer | What it checks | Size |
 |---|---|---|
-| Code-level | ledger binding, compaction, isolation, budget, cache, prediction, web fallback | 162 assertions |
+| Code-level | ledger binding, compaction, isolation, budget, cache, prediction, web fallback | 163 assertions |
 | End-to-end | answer correctness (data / knowledge / council / prediction) | 26 cases |
 | Tool choice | expected tool appears in the call sequence | 20 labels |
 | Tool choice (hard) | multi-intent, vague reference, future/current ambiguity | 8 cases |
@@ -46,7 +46,7 @@ Not covered: qualitative claims and undefined comparison statements.
 | Faithfulness | cited claims supported by the cited chunk | 8 answers / 73 claims |
 | Stability | same question, three runs, core values agree | 5 questions × 3 |
 
-The 162 offline assertions run in CI (`.github/workflows/weather-agent.yml`) and are compared against
+The 163 offline assertions run in CI (`.github/workflows/weather-agent.yml`) and are compared against
 `weather_agent/checks/baseline.json`; a drop in passing count fails the build.
 
 ```bash

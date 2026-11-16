@@ -374,6 +374,14 @@ def case_memory() -> None:
             check("注入片段含标题与内容", "已知用户偏好" in block and "eastern_pacific" in block, block[:30])
             check("注入后访问计数增加", memory.recall("language")["hits"] >= 1)
 
+            version_before = int(memory.version())
+            memory.remember("style", "先结论")
+            version_saved = int(memory.version())
+            memory.forget("style")
+            version_deleted = int(memory.version())
+            check("偏好版本单调递增", version_before < version_saved < version_deleted,
+                  f"{version_before}->{version_saved}->{version_deleted}")
+
             memory.forget("language")
             check("删除后查不到", memory.recall("language") is None)
         finally:

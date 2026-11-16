@@ -73,7 +73,7 @@ class CachedAgent:
 
         has_side_effect = any(name in SIDE_EFFECT_TOOLS for name in self.recorder.names())
         if not has_side_effect and not text.startswith("[LA-"):
-            prompt_cache.put(key, text, ttl=self.ttl, tags=["answer"])
+            prompt_cache.put(key, text, ttl=self.ttl, tags=["answer", "prefs"])
         return text
 
     def stats(self) -> dict[str, Any]:
