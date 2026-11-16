@@ -20,11 +20,14 @@ A 组查到的数值会被 B 组"借用"，回查就失去意义。每个角色�
 
 from __future__ import annotations
 
+import functools
+import logging
 import re
 from contextvars import ContextVar
 from typing import Any
 
 DEFAULT_SCOPE = "default"
+logger = logging.getLogger(__name__)
 
 # 当前生效的账本命名空间。工具里不需要显式传 scope，
 # 由编排层在调用某个角色前 use_scope("ocean") 切过去。
@@ -281,3 +284,63 @@ def describe(limit: int = 8, scope: str | None = None) -> str:
     parts = [f"{item['value']:g}({item['source']})" for item in ledger[:limit]]
     more = "" if len(ledger) <= limit else f" …共 {len(ledger)} 个"
     return "、".join(parts) + more
+
+def _flat_numbers(payload: Any) -> list[float]:
+    """把返回体里的数值摊平，用于和账本新增条目比对。"""
+    if isinstance(payload, dict):
+        return [value for item in payload.values() for value in _flat_numbers(item)]
+    if isinstance(payload, (list, tuple)):
+        return [value for item in payload for value in _flat_numbers(item)]
+    if isinstance(payload, bool):
+        return []
+    if isinstance(payload, (int, float)):
+        return [float(payload)]
+    if isinstance(payload, str) and _NUMERIC_STRING.match(payload.strip()):
+        return [float(payload.strip())]
+    return []
+
+
+def records_evidence(source: str | None = None, label_field: str | None = None,
+                     exempt: set[str] | None = None):
+    """工具装饰器：返回体里有数、账本没记全时，自动补记缺失的数值。
+
+    与手写 record 的分工：能手写就手写（能带时期标签）；这层只兜"忘了记"或"只记了一部分"。
+    补记条目没有时期标签，只能做"值存在"校验。
+    """
+    exempt = exempt or set()
+
+    def decorator(func):
+        info = getattr(func, "tool_info", {}) or {}
+        name = info.get("tool_name") or getattr(func, "__name__", "tool")
+        if name in exempt:
+            return func
+
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            before = list(values())
+            result = func(*args, **kwargs)
+            if isinstance(result, str) and result.startswith("[LA-"):
+                return result
+            numbers = _flat_numbers(result)
+            if not numbers:
+                return result
+            added = list(values())[len(before):]
+            missing = [value for value in numbers
+                       if not any(abs(value - seen) <= 0.005 for seen in added)]
+            if not missing:
+                return result
+            label = None
+            if label_field and isinstance(result, dict):
+                candidate = result.get(label_field)
+                label = candidate if isinstance(candidate, str) else None
+            payload = missing[0] if len(missing) == 1 else missing
+            added_count = record(source or f"tool/{name}", payload, object_label=label)
+            if added_count:
+                logger.warning("tool %s returned numbers without full evidence; auto-recorded %d entries",
+                               name, added_count)
+            return result
+
+        wrapper.tool_info = info
+        return wrapper
+
+    return decorator

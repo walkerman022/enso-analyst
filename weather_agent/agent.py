@@ -40,35 +40,6 @@ EVIDENCE_EXEMPT = {
 }
 
 
-def with_evidence_safety_net(func):
-    """兜底记账：工具返回时若账本没有新增，就把结果里的数值补记进去。
-
-    为什么不直接用装饰器替代手写 record：
-    有些工具需要逐行打时间标签（如 fetch_oni），通用装饰器做不到；
-    所以保留手写记账为主，这层只兜"新工具忘了调 record"的情况。
-    补记的 source 是 tool/<name>、没有对象标签，只能做"值存在"校验，
-    但比完全查不到出处强。
-    """
-    info = getattr(func, "tool_info", {}) or {}
-    name = info.get("tool_name") or getattr(func, "__name__", "tool")
-    if name in EVIDENCE_EXEMPT:
-        return func
-
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        before = evidence.count()
-        result = func(*args, **kwargs)
-        if isinstance(result, dict) and evidence.count() == before:
-            added = evidence.record(f"tool/{name}", result)
-            if added:
-                logger.warning("tool %s returned numbers without recording evidence; "
-                               "auto-recorded %d entries", name, added)
-        return result
-
-    wrapper.tool_info = info
-    return wrapper
-
-
 def estimate_tool_tokens(tools: list, chars_per_token: float = 1.8) -> int:
     """估算工具 schema 占多少 token。
 
@@ -113,7 +84,8 @@ def build_agent(
     preference_block = memory.preference_block()
     if preference_block:
         base_instructions = f"{base_instructions}\n\n{preference_block}"
-    final_tools = [with_evidence_safety_net(item) for item in (tools if tools is not None else ALL_TOOLS)]
+    final_tools = [evidence.records_evidence(exempt=EVIDENCE_EXEMPT)(item)
+                   for item in (tools if tools is not None else ALL_TOOLS)]
     return LightAgent(
         name=name or prompts.NAME,
         instructions=base_instructions,

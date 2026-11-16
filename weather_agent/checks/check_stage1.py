@@ -762,6 +762,28 @@ def case_evidence_safety_net() -> None:
 
     check("出图工具不参与补记", "plot_enso_trend" in EVIDENCE_EXEMPT)
 
+    def error_tool() -> str:
+        return "[LA-TOOL] 查询失败，错误码 42"
+
+    error_tool.tool_info = {"tool_name": "error_tool", "tool_title": "错误工具",
+                            "tool_description": "测试用", "tool_params": []}
+    err = build_agent(tools=[error_tool]).loaded_tools["error_tool"]
+    evidence.reset()
+    err()
+    check("错误返回不补记数字", evidence.count() == 0, str(evidence.values()))
+
+    def partial_tool() -> dict:
+        evidence.record("partial/source", {"a": 1}, object_label="P1")
+        return {"a": 1, "b": 2, "label": "P2"}
+
+    partial_tool.tool_info = {"tool_name": "partial_tool", "tool_title": "部分记账",
+                              "tool_description": "测试用", "tool_params": []}
+    part = build_agent(tools=[partial_tool]).loaded_tools["partial_tool"]
+    evidence.reset()
+    part()
+    check("只补缺失的数值", evidence.count() == 2 and sorted(evidence.values()) == [1.0, 2.0],
+          str(evidence.entries()))
+
 
 def case_p1_fixes() -> None:
     """P1 修复：对象标签、越界提示、超长切分、注入清洗、双标签配对。"""
