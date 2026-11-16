@@ -273,6 +273,8 @@ def case_scope_isolation() -> None:
     evidence.merge_into("council", ["ocean", "atmosphere"])
     check("首席账本是各组并集", len(evidence.entries("council")) == len(evidence.entries("ocean")),
           f"council={len(evidence.entries('council'))}")
+    roles = {item.get("role") for item in evidence.entries("council")}
+    check("合并后保留来源角色", roles == {"ocean"}, str(sorted(roles)))
 
 
 def case_council_wiring() -> None:

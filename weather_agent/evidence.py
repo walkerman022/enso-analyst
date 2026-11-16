@@ -130,12 +130,14 @@ def record(
         # bool 是 int 的子类，必须显式排除，否则 True 会被记成 1
         pass
     elif isinstance(payload, (int, float)):
-        ledger.append({"value": float(payload), "source": source, "field": field, "object": object_label})
+        ledger.append({"value": float(payload), "source": source, "field": field,
+                       "object": object_label, "role": scope})
         if len(ledger) > MAX_PER_SCOPE:
             del ledger[: len(ledger) - MAX_PER_SCOPE]
         count += 1
     elif isinstance(payload, str) and _NUMERIC_STRING.match(payload.strip()):
-        ledger.append({"value": float(payload.strip()), "source": source, "field": field, "object": object_label})
+        ledger.append({"value": float(payload.strip()), "source": source, "field": field,
+                       "object": object_label, "role": scope})
         if len(ledger) > MAX_PER_SCOPE:
             del ledger[: len(ledger) - MAX_PER_SCOPE]
         count += 1
