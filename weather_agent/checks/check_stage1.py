@@ -102,6 +102,18 @@ def case_number_check() -> None:
     tagged = annotate("ONI 是 9.99°C。", {})
     check("annotate 模式加提示但放行", tagged.allowed and "需要核对" in str(tagged.value), str(tagged.value)[-40:])
 
+    evidence.reset()
+    evidence.record("ONI/NOAA CPC", {"value": 2.16}, object_label="JAS 2026")
+    evidence.record("ONI/NOAA CPC", {"change": 0.36})
+    good_formula = number_check.verify("2.16 − 0.36 = 1.80。")
+    check("显式算式算对可通过", good_formula.ok and any(item["source"] == "formula" for item in good_formula.verified),
+          good_formula.summary())
+    bad_formula = number_check.verify("2.16 − 0.36 = 1.90。")
+    check("显式算式算错被拦", not bad_formula.ok and any(item["value"] == 1.9 for item in bad_formula.unverified),
+          bad_formula.summary())
+    missing_operand = number_check.verify("9.99 − 0.36 = 9.63。")
+    check("操作数不在账本不算通过", not missing_operand.ok, missing_operand.summary())
+
 
 def case_derived() -> None:
     evidence.reset()
@@ -290,6 +302,8 @@ def case_council_wiring() -> None:
     chief = build_agent(tools=[], name="t", role="t", instructions="t")
     names = {schema["function"]["name"] for schema in chief.tool_registry.openai_function_schemas}
     check("首席没有取数工具", not ({"fetch_oni", "fetch_soi", "fetch_nino_regions"} & names), str(sorted(names)))
+    from weather_agent.council import CHIEF_TOOL_CALLS
+    check("首席工具预算不为零", CHIEF_TOOL_CALLS >= 1, str(CHIEF_TOOL_CALLS))
 
 
 def case_summary() -> None:

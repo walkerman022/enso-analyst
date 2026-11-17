@@ -117,6 +117,9 @@ EXPERTS: list[ExpertSpec] = [
 
 EXPERT_KEYS = [spec.key for spec in EXPERTS]
 
+# 首席没有取数工具，但框架每轮会为内置工具扣 1 次；设 0 会直接触发 LA-BUDGET
+CHIEF_TOOL_CALLS = 1
+
 
 def run_expert(spec: ExpertSpec, question: str, *, debug: bool = False) -> dict[str, Any]:
     """跑一个专家角色，返回它的报告和账本条目数。"""
@@ -198,7 +201,7 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False) ->
         guardrail_mode="annotate",
         guardrail_scope="council",
         model_calls=3,
-        tool_calls=0,
+        tool_calls=CHIEF_TOOL_CALLS,
         debug=debug,
     )
     verdict = chief.run(_chief_query(question, reports))

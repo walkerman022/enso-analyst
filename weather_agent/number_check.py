@@ -26,6 +26,9 @@ from LightAgent.guardrails import GuardrailDecision
 
 from weather_agent import evidence
 
+# 显式算式：a op b = c，只认加减乘除
+_FORMULA = re.compile(r"([+-]?\d+(?:\.\d+)?)\s*([+\-−×xX*÷/])\s*([+-]?\d+(?:\.\d+)?)\s*=\s*([+-]?\d+(?:\.\d+)?)")
+
 # URL 里的数字（端口、路径年份）不参与回查
 _URL_PATTERN = re.compile(r"https?://\S+")
 
@@ -99,6 +102,11 @@ class CheckResult:
         )
 
 
+def _decimals(raw: str) -> int:
+    text = raw.replace("−", "-").lstrip("+")
+    return len(text.split(".", 1)[1]) if "." in text else 0
+
+
 def _tolerance(decimals: int) -> float:
     """允许四舍五入：两位小数容差 0.005，一位 0.05。
 
@@ -165,6 +173,29 @@ def verify(text: str, scope: str = "default") -> CheckResult:
             result.ok = False
 
     for clause in _clauses(text):
+        formula_used: set[str] = set()
+        for match in _FORMULA.finditer(clause):
+            raw_left, op, raw_right, raw_result = match.groups()
+            left = float(raw_left.replace("−", "-")); right = float(raw_right.replace("−", "-"))
+            stated = float(raw_result.replace("−", "-"))
+            if op in ("÷", "/") and right == 0:
+                continue
+            # 操作数必须都能在账本里找到，否则不算可验证的算式
+            if evidence.match(left, _tolerance(_decimals(raw_left)), scope=scope) is None:
+                continue
+            if evidence.match(right, _tolerance(_decimals(raw_right)), scope=scope) is None:
+                continue
+            expected = {"+": left + right, "-": left - right, "−": left - right,
+                        "×": left * right, "x": left * right, "X": left * right,
+                        "*": left * right, "÷": left / right, "/": left / right}[op]
+            formula_used.update({raw_left, raw_right, raw_result})
+            if abs(expected - stated) <= _tolerance(_decimals(raw_result)):
+                result.verified.append({"value": stated, "source": "formula",
+                                        "field": f"{raw_left}{op}{raw_right}"})
+            else:
+                result.unverified.append({"raw": raw_result, "value": stated})
+                result.ok = False
+
         # 只有"这句只提到一个时间标签"时才做绑定校验；
         # 一句里出现多个标签（比较句）无法确定数字归属，跳过而不是猜。
         clause_labels = labels_in(clause)
@@ -205,6 +236,8 @@ def verify(text: str, scope: str = "default") -> CheckResult:
                 continue
 
         for raw in numbers:
+            if raw in formula_used:
+                continue
             normalized = raw.replace("−", "-").lstrip("+")
             try:
                 value = float(normalized)
