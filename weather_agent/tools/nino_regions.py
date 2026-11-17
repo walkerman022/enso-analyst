@@ -523,3 +523,14 @@ analog_evolution.tool_info = {
         {"name": "direction", "description": "warm 取 El Niño，cold 取 La Niña，默认 warm", "type": "string", "required": False},
     ],
 }
+
+def _record_payload(result: dict[str, Any]) -> int:
+    if not isinstance(result, dict):
+        return 0
+    total = 0
+    for row in result.get("data", []) or []:
+        total += evidence.record("NINO regions/NOAA CPC", row["anom"], object_label=row["period"])
+    return total
+
+
+fetch_nino_regions.record_hook = _record_payload

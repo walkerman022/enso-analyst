@@ -815,6 +815,27 @@ def case_evidence_safety_net() -> None:
     check("只补缺失的数值", evidence.count() == 2 and sorted(evidence.values()) == [1.0, 2.0],
           str(evidence.entries()))
 
+    def hook_tool() -> dict:
+        return {"value": 42}
+
+    def hook_record(result: dict) -> int:
+        return evidence.record("hook/source", {"value": result["value"]}, object_label="P9")
+
+    hook_tool.tool_info = {"tool_name": "hook_tool", "tool_title": "回调工具",
+                           "tool_description": "测试用", "tool_params": []}
+    hook_tool.record_hook = hook_record
+    hooked = build_agent(tools=[hook_tool]).loaded_tools["hook_tool"]
+    evidence.reset()
+    hooked()
+    entries = evidence.entries()
+    check("补记回调保留时期标签", entries and entries[0]["object"] == "P9", str(entries))
+
+    from weather_agent.tools import fetch_oni
+    evidence.reset()
+    fetch_oni.record_hook({"data": [{"seas": "JAS", "yr": 2026, "total": 29.1, "anom": 2.16}]})
+    check("ONI 回调按行补记", evidence.entries()[0]["object"] == "JAS 2026",
+          str(evidence.entries()[:2]))
+
 
 def case_p1_fixes() -> None:
     """P1 修复：对象标签、越界提示、超长切分、注入清洗、双标签配对。"""

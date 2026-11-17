@@ -337,6 +337,17 @@ def records_evidence(source: str | None = None, label_field: str | None = None,
                        if not any(abs(value - seen) <= 0.005 for seen in added)]
             if not missing:
                 return result
+            hook = getattr(func, "record_hook", None)
+            if callable(hook):
+                try:
+                    hook(result)
+                except Exception:
+                    logger.warning("record_hook failed for tool %s", name, exc_info=True)
+                added = list(values())[len(before):]
+                missing = [value for value in numbers
+                           if not any(abs(value - seen) <= 0.005 for seen in added)]
+                if not missing:
+                    return result
             label = None
             if label_field and isinstance(result, dict):
                 candidate = result.get(label_field)

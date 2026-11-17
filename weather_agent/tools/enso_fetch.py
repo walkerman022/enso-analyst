@@ -404,3 +404,33 @@ describe_enso_state.tool_info = {
     "tool_description": "按官方判据（连续 5 个重叠季节 ONI 达到 ±0.5°C）判定当前处于 El Niño / La Niña / 中性，并给出连续季节数与判定窗口。",
     "tool_params": [],
 }
+
+def _record_payload(result: dict[str, Any]) -> int:
+    """补记回调：只按返回体重建带时期标签的条目，供装饰器兜底用。"""
+    if not isinstance(result, dict):
+        return 0
+    total = 0
+    for row in result.get("data", []) or []:
+        label = f"{row['seas']} {row['yr']}"
+        total += evidence.record(
+            "ONI/NOAA CPC",
+            {"anom": row["anom"], "total": row["total"],
+             "month": _SEASON_TO_CENTER_MONTH[row["seas"]]},
+            object_label=label,
+        )
+    if "value" in result:
+        total += evidence.record("ONI/NOAA CPC",
+                                 {"value": result["value"], "absolute_sst": result.get("absolute_sst")},
+                                 object_label=result.get("label"))
+        if result.get("previous_value") is not None:
+            total += evidence.record("ONI/NOAA CPC",
+                                     {"previous_value": result["previous_value"]},
+                                     object_label=result.get("previous_period"))
+        if result.get("change_from_previous") is not None:
+            total += evidence.record("ONI/NOAA CPC",
+                                     {"change_from_previous": result["change_from_previous"]})
+    return total
+
+
+fetch_oni.record_hook = _record_payload
+fetch_enso_index.record_hook = _record_payload
