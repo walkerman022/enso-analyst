@@ -161,6 +161,14 @@ def values(scope: str | None = None) -> list[float]:
     return [item["value"] for item in _ledger(scope or _ACTIVE_SCOPE.get())]
 
 
+def lookup(field: str, object_label: str, scope: str | None = None) -> dict[str, Any] | None:
+    """按字段名 + 对象标签取一条记录，用于确定性推导（如季节→中心月）。"""
+    for item in _ledger(scope or _ACTIVE_SCOPE.get()):
+        if item.get("object") == object_label and str(item.get("field", "")).endswith(field):
+            return item
+    return None
+
+
 def match(number: float, tolerance: float, scope: str | None = None) -> dict[str, Any] | None:
     """在账本里找与 number 相差不超过 tolerance 的记录，找不到返回 None。"""
     best: dict[str, Any] | None = None

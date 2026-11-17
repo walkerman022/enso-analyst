@@ -114,6 +114,15 @@ def case_number_check() -> None:
     missing_operand = number_check.verify("9.99 − 0.36 = 9.63。")
     check("操作数不在账本不算通过", not missing_operand.ok, missing_operand.summary())
 
+    evidence.reset()
+    evidence.record("ONI/NOAA CPC", {"month": 8}, object_label="JAS 2026")
+    month_ok = number_check.verify("JAS 2026 的中心月是 8 月。")
+    check("季节中心月推导可通过", month_ok.ok and month_ok.verified,
+          month_ok.summary())
+    month_bad = number_check.verify("JAS 2026 的中心月是 7 月。")
+    check("季节中心月写错被拦", not month_bad.ok and month_bad.mismatched,
+          month_bad.summary())
+
 
 def case_derived() -> None:
     evidence.reset()

@@ -92,7 +92,7 @@ def _record_rows(rows: list[dict[str, Any]]) -> None:
     for row in rows:
         evidence.record(
             "ONI/NOAA CPC",
-            {"total": row["total"], "anom": row["anom"]},
+            {"total": row["total"], "anom": row["anom"], "month": row["month"]},
             object_label=row["label"],
         )
 

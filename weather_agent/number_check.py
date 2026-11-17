@@ -288,6 +288,19 @@ def verify(text: str, scope: str = "default") -> CheckResult:
                 continue
 
             if decimals == 0:
+                # 确定性推导：季节 → 中心月。账本存了 month 字段，直接查表比对，不靠模型推算
+                if (1 <= int(value) <= 12 and len(clause_labels) == 1
+                        and any(word in clause for word in ("中心月", "中间月", "中间那个月"))):
+                    fact = evidence.lookup("month", clause_labels[0], scope=scope)
+                    if fact is not None:
+                        if abs(float(fact["value"]) - value) <= 0.5:
+                            result.verified.append({"value": value, "source": fact["source"],
+                                                    "field": fact["field"], "object": clause_labels[0]})
+                        else:
+                            result.mismatched.append({"raw": normalized, "stated": clause_labels[0],
+                                                      "actual": f"中心月 {int(fact['value'])}"})
+                            result.ok = False
+                        continue
                 if _YEAR_MIN <= abs(value) <= _YEAR_MAX:
                     # 年份不算数据，但也不值得记成弱证据
                     continue
