@@ -481,6 +481,20 @@ def case_vector_store() -> None:
         check("跨语言检索（无结果，记录为空）", True, "0 条")
 
 
+def case_router() -> None:
+    """会商路由：该升级的升级，简单取数/绘图不升级。"""
+    from weather_agent.router import should_convene
+
+    check("取数问题不升级", not should_convene("现在 ONI 是多少？").convene)
+    check("绘图问题不升级", not should_convene("画一下最近 20 年的 ONI 趋势图").convene)
+    check("简单判定不升级", not should_convene("现在算不算厄尔尼诺？").convene)
+    check("简单对比不升级", not should_convene("1997 和 2015 哪个更强？").convene)
+    check("一致性询问升级", should_convene("海洋和大气信号一致吗？").convene)
+    check("分歧询问升级", should_convene("各组结论有分歧吗？").convene)
+    check("多角度综合升级", should_convene("从海洋和大气两个角度综合判断现在算不算厄尔尼诺").convene)
+    check("归因加评估升级", should_convene("这次为什么这么强，强度和分型怎么定？").convene)
+
+
 def case_metrics() -> None:
     """运行度量：写入、增量计算、聚合指标。用临时库。"""
     import tempfile
@@ -936,7 +950,7 @@ def main() -> int:
         case_evidence, case_number_check, case_derived, case_offline, case_state_rule, case_budget,
         case_binding, case_regions, case_history, case_plots, case_agent_config,
         case_scope_isolation, case_council_wiring, case_summary, case_summary_chain, case_memory,
-        case_knowledge, case_vector_store, case_metrics, case_prompt_cache,
+        case_knowledge, case_vector_store, case_metrics, case_prompt_cache, case_router,
         case_council_degradation, case_ledger_cap, case_input_guardrail, case_prediction,
         case_budget_tools, case_web_search, case_budget_hard_stop, case_evidence_safety_net,
         case_p1_fixes, case_truncation, case_retrieval_metrics, case_faithfulness,

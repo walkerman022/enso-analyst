@@ -69,7 +69,9 @@ export EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 export EMBEDDING_MODEL=qwen3.7-text-embedding-flash
 
 python -m weather_agent.knowledge.build_index   # build once
-python -m weather_agent.cli "现在算不算厄尔尼诺？"
+python -m weather_agent.cli "现在算不算厄尔尼诺？"       # 默认按问题自动决定是否会商
+python -m weather_agent.cli --council never "..."        # 强制单 Agent
+python -m weather_agent.cli --council always "..."       # 强制会商
 python -m weather_agent.cli --session demo "那未来三个月呢？"
 python -m weather_agent.cli --web "2026 年厄尔尼诺对秘鲁渔业有什么报道？"
 python -m weather_agent.cli --strict "ONI 最新值是多少？"   # block instead of annotate

@@ -21,6 +21,7 @@ from pathlib import Path
 
 from weather_agent import evidence, metrics
 from weather_agent.cached_agent import build_cached_agent
+from weather_agent.router import should_convene
 
 
 def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | None = None) -> str:
@@ -63,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-cache", action="store_true", help="关闭提示缓存（默认开启，TTL 10 分钟）")
     parser.add_argument("--web", action="store_true", help="开启联网搜索（默认关闭）")
     parser.add_argument("--debug", action="store_true", help="打印框架调试日志")
+    parser.add_argument("--council", choices=("auto", "always", "never"), default="auto",
+                        help="会商策略：auto 按问题升级（默认），always 强制会商，never 只用单 Agent")
     args = parser.parse_args(argv)
     if args.web:
         os.environ["WEB_SEARCH_ENABLED"] = "1"
@@ -87,8 +90,25 @@ def main(argv: list[str] | None = None) -> int:
     # 每轮清空会把这种合法引用误判成编造。进程启动时清一次即可。
     evidence.reset()
 
+    def use_council(query: str) -> bool:
+        if args.council == "always":
+            return True
+        if args.council == "never":
+            return False
+        decision = should_convene(query)
+        if args.debug:
+            print(f"[router] {decision}", file=sys.stderr)
+        return decision.convene
+
+    def answer_with_route(query: str) -> str:
+        if not use_council(query):
+            return _answer(agent, query, history, args.session)
+        from weather_agent.council import format_minutes, run_council
+        result = run_council(query, debug=args.debug)
+        return format_minutes(result)
+
     if args.query and not args.interactive:
-        print(_answer(agent, " ".join(args.query), history, args.session))
+        print(answer_with_route(" ".join(args.query)))
         return 0
 
     print("ENSO 监测助手 · 连续问答（输入 exit 退出）")
@@ -103,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         if query.lower() in {"exit", "quit", ":q"}:
             break
         try:
-            print(f"\n助手> {_answer(agent, query, history, args.session)}")
+            print(f"\n助手> {answer_with_route(query)}")
         except Exception as exc:  # 单轮失败不该带走整个会话
             print(f"\n[错误] {type(exc).__name__}: {exc}", file=sys.stderr)
     return 0
