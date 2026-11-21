@@ -23,10 +23,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from dataclasses import dataclass, field
+from datetime import datetime
+from uuid import uuid4
 from typing import Any, Callable
 
-from weather_agent import evidence
+from weather_agent import evidence, metrics
 from weather_agent.agent import build_agent
 from weather_agent.tools import (
     analog_evolution,
@@ -121,7 +124,8 @@ EXPERT_KEYS = [spec.key for spec in EXPERTS]
 CHIEF_TOOL_CALLS = 1
 
 
-def run_expert(spec: ExpertSpec, question: str, *, debug: bool = False) -> dict[str, Any]:
+def run_expert(spec: ExpertSpec, question: str, *, store: Any = None,
+               run_id: str = "", debug: bool = False) -> dict[str, Any]:
     """跑一个专家角色，返回它的报告和账本条目数。"""
     token = evidence.use_scope(spec.key)
     try:
@@ -135,8 +139,16 @@ def run_expert(spec: ExpertSpec, question: str, *, debug: bool = False) -> dict[
             model_calls=10,
             tool_calls=15,
             debug=debug,
+            session_store=store,
         )
-        text = agent.run(question)
+        before = metrics.snapshot(agent)
+        text = agent.run(question, session_id=f"{run_id}-{spec.key}" if run_id else None)
+        after = metrics.snapshot(agent)
+        usage = {
+            "model_calls": int(after["model_calls"]),
+            "tool_calls": int(after["tool_calls"] - before["tool_calls"]),
+            "tokens": int(after["tokens"] - before["tokens"]),
+        }
     except Exception as exc:
         # 关键容错：一个专家挂了（限流/超时/预算超限），不能拖垮整场会商。
         # 已跑完的其余专家照常参与汇总，缺席信息在纪要里显式标注。
@@ -151,6 +163,7 @@ def run_expert(spec: ExpertSpec, question: str, *, debug: bool = False) -> dict[
             "evidence_count": 0,
             "failed": True,
             "error": f"{type(exc).__name__}: {exc}",
+            "usage": {"model_calls": 0, "tool_calls": 0, "tokens": 0},
         }
     finally:
         evidence.reset_scope(token)
@@ -161,6 +174,7 @@ def run_expert(spec: ExpertSpec, question: str, *, debug: bool = False) -> dict[
         "report": text,
         "evidence_count": len(evidence.entries(spec.key)),
         "failed": False,
+        "usage": usage,
     }
 
 
@@ -180,10 +194,21 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False) ->
     """跑一次会商：三组专家 + 首席。"""
     # 每次会商从干净账本开始，避免上一次的数字被当成出处
     evidence.reset(None)
+    started = time.perf_counter()
+    run_id = f"council-{datetime.now().strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:4]}"
+    store = None
+    try:
+        from LightAgent.session import SqliteSessionStore
+        from pathlib import Path as _Path
+        data_dir = _Path(__file__).resolve().parent / "data"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        store = SqliteSessionStore(data_dir / "sessions.db")
+    except Exception:
+        store = None
 
     reports: list[dict[str, Any]] = []
     for spec in EXPERTS:
-        item = run_expert(spec, question, debug=debug)
+        item = run_expert(spec, question, store=store, run_id=run_id, debug=debug)
         reports.append(item)
         if verbose:
             print(f"\n===== {spec.name} =====")
@@ -203,18 +228,44 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False) ->
         model_calls=3,
         tool_calls=CHIEF_TOOL_CALLS,
         debug=debug,
+        session_store=store,
     )
-    verdict = chief.run(_chief_query(question, reports))
+    chief_before = metrics.snapshot(chief)
+    verdict = chief.run(_chief_query(question, reports),
+                        session_id=f"{run_id}-chief" if run_id else None)
+    chief_after = metrics.snapshot(chief)
     verdict = verdict if isinstance(verdict, str) else str(verdict)
 
     if verbose:
         print("\n===== 会商首席 =====")
         print(verdict)
 
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    usage = {
+        "model_calls": sum(item["usage"]["model_calls"] for item in reports) + int(chief_after["model_calls"]),
+        "tool_calls": sum(item["usage"]["tool_calls"] for item in reports)
+                       + int(chief_after["tool_calls"] - chief_before["tool_calls"]),
+        "tokens": sum(item["usage"]["tokens"] for item in reports)
+                  + int(chief_after["tokens"] - chief_before["tokens"]),
+    }
+    failed = any(item.get("failed") for item in reports)
+    metrics.record(
+        mode="council",
+        question=question,
+        before={"model_calls": 0.0, "tool_calls": 0.0, "tokens": 0.0},
+        after={"model_calls": usage["model_calls"], "tool_calls": usage["tool_calls"],
+               "tokens": usage["tokens"]},
+        latency_ms=latency_ms,
+        degraded=failed,
+        success=not failed,
+    )
     return {
         "question": question,
+        "run_id": run_id,
         "reports": reports,
         "verdict": verdict,
+        "latency_ms": latency_ms,
+        "usage": usage,
         "evidence": {key: len(evidence.entries(key)) for key in EXPERT_KEYS + ["council"]},
         "chief_evidence": merged,
     }
@@ -223,6 +274,8 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False) ->
 def format_minutes(result: dict[str, Any]) -> str:
     """把会商结果排成一份可读的纪要（也可以直接 json.dumps）。"""
     lines = [f"# ENSO 会商纪要\n\n**问题**：{result['question']}\n"]
+    if result.get("run_id"):
+        lines.append(f"**运行 ID**：{result['run_id']}（会话事件按此前缀可查）\n")
     lines.append("## 首席结论\n")
     lines.append(result["verdict"].strip())
     lines.append("\n## 各组原始意见\n")

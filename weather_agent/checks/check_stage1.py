@@ -850,6 +850,16 @@ def case_evidence_safety_net() -> None:
     check("ONI 回调按行补记", evidence.entries()[0]["object"] == "JAS 2026",
           str(evidence.entries()[:2]))
 
+    def meta_tool() -> dict:
+        return {"yr": 2026, "count": 3, "value": 42}
+
+    meta_tool.tool_info = {"tool_name": "meta_tool", "tool_title": "元数据工具",
+                           "tool_description": "测试用", "tool_params": []}
+    meta = build_agent(tools=[meta_tool]).loaded_tools["meta_tool"]
+    evidence.reset()
+    meta()
+    check("年份与条数不补记", evidence.values() == [42.0], str(evidence.values()))
+
 
 def case_p1_fixes() -> None:
     """P1 修复：对象标签、越界提示、超长切分、注入清洗、双标签配对。"""

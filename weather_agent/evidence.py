@@ -330,6 +330,11 @@ def records_evidence(source: str | None = None, label_field: str | None = None,
             if isinstance(result, str) and result.startswith("[LA-"):
                 return result
             numbers = _flat_numbers(result)
+            # 年份和条数是元数据，不是观测值；补记它们只会污染账本
+            count_value = result.get("count") if isinstance(result, dict) else None
+            numbers = [value for value in numbers
+                       if not (float(value).is_integer() and 1900 <= value <= 2100)
+                       and not (count_value is not None and value == float(count_value))]
             if not numbers:
                 return result
             added = list(values())[len(before):]
