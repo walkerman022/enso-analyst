@@ -534,3 +534,26 @@ def _record_payload(result: dict[str, Any]) -> int:
 
 
 fetch_nino_regions.record_hook = _record_payload
+
+
+def _record_payload(result: dict[str, Any]) -> int:
+    """补记回调：按事件标签登记峰值与峰值后演变。"""
+    if not isinstance(result, dict):
+        return 0
+    total = 0
+    for item in result.get("trajectories", []) or []:
+        label = item.get("peak_label", "")
+        if item.get("peak") is not None:
+            total += evidence.record("ONI/NOAA CPC", {"peak": item["peak"]}, object_label=label)
+        for offset, value in (item.get("after_peak") or {}).items():
+            if value is not None:
+                total += evidence.record("ONI/NOAA CPC", {"after_peak": value},
+                                         object_label=f"{label} {offset}")
+    return total
+
+
+analog_evolution.record_hook = _record_payload
+
+
+# 分型阈值是判据常量，不是观测值，补记时跳过
+classify_enso_type.record_skip = {TYPE_MARGIN}

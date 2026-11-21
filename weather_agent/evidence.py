@@ -331,10 +331,10 @@ def records_evidence(source: str | None = None, label_field: str | None = None,
                 return result
             numbers = _flat_numbers(result)
             # 年份和条数是元数据，不是观测值；补记它们只会污染账本
-            count_value = result.get("count") if isinstance(result, dict) else None
-            numbers = [value for value in numbers
-                       if not (float(value).is_integer() and 1900 <= value <= 2100)
-                       and not (count_value is not None and value == float(count_value))]
+            # 整数是年份/月份/季数/条数，都是元数据；补记只处理小数观测值
+            skip = set(getattr(func, "record_skip", set()))
+            numbers = [value for value in numbers if not float(value).is_integer()
+                       and not any(abs(value - item) <= 0.005 for item in skip)]
             if not numbers:
                 return result
             added = list(values())[len(before):]

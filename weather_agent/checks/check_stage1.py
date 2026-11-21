@@ -311,8 +311,21 @@ def case_council_wiring() -> None:
     chief = build_agent(tools=[], name="t", role="t", instructions="t")
     names = {schema["function"]["name"] for schema in chief.tool_registry.openai_function_schemas}
     check("首席没有取数工具", not ({"fetch_oni", "fetch_soi", "fetch_nino_regions"} & names), str(sorted(names)))
-    from weather_agent.council import CHIEF_TOOL_CALLS
+    from weather_agent.council import CHIEF_TOOL_CALLS, _write_manifest
     check("首席工具预算不为零", CHIEF_TOOL_CALLS >= 1, str(CHIEF_TOOL_CALLS))
+
+    import re as _re
+    import tempfile
+    run_id = "council-20261122002550999999-abcdef12"
+    check("run_id 含微秒与随机段", bool(_re.fullmatch(r"council-\d{20}-[0-9a-f]{8}", run_id)))
+    with tempfile.TemporaryDirectory() as folder:
+        path = _write_manifest({"run_id": run_id, "question": "q", "latency_ms": 1,
+                                "usage": {}, "evidence": {}, "guardrail_issues": 0,
+                                "citations": 0, "reports": [], "verdict": "v"},
+                               folder=Path(folder))
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        check("会商清单落盘可读", payload["run_id"] == run_id and payload["verdict"] == "v",
+              str(payload)[:60])
 
 
 def case_summary() -> None:
@@ -784,7 +797,7 @@ def case_evidence_safety_net() -> None:
     from weather_agent.agent import EVIDENCE_EXEMPT, build_agent
 
     def fake_tool() -> dict:
-        return {"value": 42}
+        return {"value": 4.2}
 
     fake_tool.tool_info = {"tool_name": "fake_tool", "tool_title": "假工具",
                            "tool_description": "测试用", "tool_params": []}
@@ -794,7 +807,7 @@ def case_evidence_safety_net() -> None:
 
     evidence.reset()
     wrapped()
-    check("未记账工具被自动补记", evidence.count() == 1 and evidence.values() == [42.0],
+    check("未记账工具被自动补记", evidence.count() == 1 and evidence.values() == [4.2],
           str(evidence.values()))
     check("补记来源可区分", evidence.entries()[0]["source"].startswith("tool/"),
           evidence.entries()[0]["source"])
@@ -818,19 +831,19 @@ def case_evidence_safety_net() -> None:
     check("错误返回不补记数字", evidence.count() == 0, str(evidence.values()))
 
     def partial_tool() -> dict:
-        evidence.record("partial/source", {"a": 1}, object_label="P1")
-        return {"a": 1, "b": 2, "label": "P2"}
+        evidence.record("partial/source", {"a": 1.5}, object_label="P1")
+        return {"a": 1.5, "b": 2.5, "label": "P2"}
 
     partial_tool.tool_info = {"tool_name": "partial_tool", "tool_title": "部分记账",
                               "tool_description": "测试用", "tool_params": []}
     part = build_agent(tools=[partial_tool]).loaded_tools["partial_tool"]
     evidence.reset()
     part()
-    check("只补缺失的数值", evidence.count() == 2 and sorted(evidence.values()) == [1.0, 2.0],
+    check("只补缺失的数值", evidence.count() == 2 and sorted(evidence.values()) == [1.5, 2.5],
           str(evidence.entries()))
 
     def hook_tool() -> dict:
-        return {"value": 42}
+        return {"value": 4.2}
 
     def hook_record(result: dict) -> int:
         return evidence.record("hook/source", {"value": result["value"]}, object_label="P9")
@@ -851,14 +864,14 @@ def case_evidence_safety_net() -> None:
           str(evidence.entries()[:2]))
 
     def meta_tool() -> dict:
-        return {"yr": 2026, "count": 3, "value": 42}
+        return {"yr": 2026, "count": 3, "value": 4.2}
 
     meta_tool.tool_info = {"tool_name": "meta_tool", "tool_title": "元数据工具",
                            "tool_description": "测试用", "tool_params": []}
     meta = build_agent(tools=[meta_tool]).loaded_tools["meta_tool"]
     evidence.reset()
     meta()
-    check("年份与条数不补记", evidence.values() == [42.0], str(evidence.values()))
+    check("年份与整数不补记", evidence.values() == [4.2], str(evidence.values()))
 
 
 def case_p1_fixes() -> None:

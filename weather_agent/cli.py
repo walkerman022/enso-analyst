@@ -79,12 +79,19 @@ def main(argv: list[str] | None = None) -> int:
         data_dir.mkdir(parents=True, exist_ok=True)
         store = SqliteSessionStore(data_dir / "sessions.db")
 
-    agent = build_cached_agent(
-        guardrail_mode="block" if args.strict else "annotate",
-        debug=args.debug,
-        session_store=store,
-        enabled=not args.no_cache,
-    )
+    agent = None
+
+    def ensure_agent():
+        nonlocal agent
+        if agent is None:
+            agent = build_cached_agent(
+                guardrail_mode="block" if args.strict else "annotate",
+                debug=args.debug,
+                session_store=store,
+                enabled=not args.no_cache,
+            )
+        return agent
+
     history: list[dict[str, str]] = []
     # 账本按"会话"清空而不是按轮次：多轮追问时常会引用上一轮查过的数值，
     # 每轮清空会把这种合法引用误判成编造。进程启动时清一次即可。
@@ -100,10 +107,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[router] {decision}", file=sys.stderr)
         return decision.convene
 
+    warned_session = False
+
     def answer_with_route(query: str) -> str:
+        nonlocal warned_session
         if not use_council(query):
-            return _answer(agent, query, history, args.session)
+            return _answer(ensure_agent(), query, history, args.session)
         from weather_agent.council import format_minutes, run_council
+        if args.session and not warned_session:
+            print("[提示] 会商是独立一轮，不接续 --session 的历史；本轮不使用会话上下文。",
+                  file=sys.stderr)
+            warned_session = True
         result = run_council(query, debug=args.debug)
         return format_minutes(result)
 

@@ -26,10 +26,11 @@ import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from uuid import uuid4
 from typing import Any, Callable
 
-from weather_agent import evidence, metrics
+from weather_agent import evidence, metrics, number_check
 from weather_agent.agent import build_agent
 from weather_agent.tools import (
     analog_evolution,
@@ -195,7 +196,7 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False) ->
     # 每次会商从干净账本开始，避免上一次的数字被当成出处
     evidence.reset(None)
     started = time.perf_counter()
-    run_id = f"council-{datetime.now().strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:4]}"
+    run_id = f"council-{datetime.now().strftime('%Y%m%d%H%M%S%f')}-{uuid4().hex[:8]}"
     store = None
     try:
         from LightAgent.session import SqliteSessionStore
@@ -249,6 +250,8 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False) ->
                   + int(chief_after["tokens"] - chief_before["tokens"]),
     }
     failed = any(item.get("failed") for item in reports)
+    checked = number_check.verify(verdict, scope="council")
+    guardrail_issues = len(checked.unverified) + len(checked.mismatched) + len(checked.bad_citations)
     metrics.record(
         mode="council",
         question=question,
@@ -256,10 +259,12 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False) ->
         after={"model_calls": usage["model_calls"], "tool_calls": usage["tool_calls"],
                "tokens": usage["tokens"]},
         latency_ms=latency_ms,
+        guardrail_issues=guardrail_issues,
+        citations=len(checked.citations),
         degraded=failed,
         success=not failed,
     )
-    return {
+    result = {
         "question": question,
         "run_id": run_id,
         "reports": reports,
@@ -268,7 +273,38 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False) ->
         "usage": usage,
         "evidence": {key: len(evidence.entries(key)) for key in EXPERT_KEYS + ["council"]},
         "chief_evidence": merged,
+        "guardrail_issues": guardrail_issues,
+        "citations": len(checked.citations),
     }
+    result["manifest"] = str(_write_manifest(result))
+    return result
+
+
+def _write_manifest(result: dict[str, Any], folder: Path | None = None) -> Path:
+    """把整场会商的输入、三份报告、首席结论与用量落盘，供事后复现与审计。"""
+    folder = folder or (Path(__file__).resolve().parent / "data" / "council_runs")
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{result['run_id']}.json"
+    payload = {
+        "run_id": result.get("run_id"),
+        "question": result.get("question"),
+        "latency_ms": result.get("latency_ms"),
+        "usage": result.get("usage"),
+        "evidence": result.get("evidence"),
+        "guardrail_issues": result.get("guardrail_issues"),
+        "citations": result.get("citations"),
+        "reports": [
+            {"key": item["key"], "name": item["name"], "report": item["report"],
+             "failed": item.get("failed", False), "error": item.get("error"),
+             "evidence_count": item.get("evidence_count")}
+            for item in result.get("reports", [])
+        ],
+        "verdict": result.get("verdict"),
+    }
+    temp = path.with_suffix(".json.tmp")
+    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temp.replace(path)
+    return path
 
 
 def format_minutes(result: dict[str, Any]) -> str:
