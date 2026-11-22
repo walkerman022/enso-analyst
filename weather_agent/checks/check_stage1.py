@@ -357,6 +357,18 @@ def case_summary() -> None:
     check("助手消息前必有用户消息", first_user is not None
           and all(any(m["role"] == "user" for m in body[:i]) for i, m in enumerate(body) if m["role"] == "assistant"),
           str([m["role"] for m in body]))
+
+    huge = [{"role": "system", "content": "sys"}, {"role": "user", "content": "本轮问题"}]
+    huge += [{"role": "tool", "content": f"工具结果{i}"} for i in range(1, 6)]
+    huge.append({"role": "assistant", "content": "本轮回答"})
+    trimmed = ContextCompactor().compact(huge, max_messages=5)
+    trimmed_roles = [m["role"] for m in trimmed.messages]
+    check("单轮超额度保留问答两端", trimmed_roles[0] == "system"
+          and trimmed.messages[1]["role"] == "user"
+          and trimmed.messages[-1]["role"] == "assistant", str(trimmed_roles))
+    contents = [m["content"] for m in trimmed.messages]
+    check("先丢最旧的工具结果", "工具结果5" in contents and "工具结果4" in contents
+          and "工具结果1" not in contents and "工具结果2" not in contents, str(contents))
     check("系统提示仍排在最前", result.messages[0]["role"] == "system" and not result.messages[0].get("metadata"))
 
     plain = ContextCompactor(max_inline_tool_chars=12000)

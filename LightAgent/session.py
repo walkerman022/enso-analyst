@@ -803,12 +803,25 @@ class ContextCompactor:
         # 避免切出"有答无问"的孤立消息。最新一组即使超预算也保留，否则本轮问题会丢。
         kept: list[dict[str, Any]] = []
         used = 0
-        for group in reversed(self._turn_groups(non_system)):
-            if kept and used + len(group) > keep_count:
+        inner_removed: list[dict[str, Any]] = []
+        groups = self._turn_groups(non_system)
+        for index, group in enumerate(reversed(groups)):
+            if not kept:
+                # 最新一轮自己就超额度：轮内裁剪，保留 user 和最新 assistant，
+                # 从最旧的工具结果开始丢，而不是整轮砍掉导致本轮问题消失。
+                if len(group) > keep_count:
+                    kept, inner_removed = self._trim_group(group, keep_count)
+                    used = len(kept)
+                else:
+                    kept = list(group)
+                    used = len(group)
+                continue
+            if used + len(group) > keep_count:
                 break
             kept = group + kept
             used += len(group)
-        removed = extra_system + non_system[:len(non_system) - len(kept)]
+        prefix = non_system[:len(non_system) - len(kept) - len(inner_removed)]
+        removed = extra_system + prefix + inner_removed
 
         while kept and kept[0].get("role") == "tool":
             removed.append(kept.pop(0))
@@ -828,6 +841,21 @@ class ContextCompactor:
             summary=summary,
             spilled=spilled,
         )
+
+    @staticmethod
+    def _trim_group(group: list[dict[str, Any]], capacity: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """轮内裁剪：优先保 user 和最新 assistant，其余从最旧的开始丢。"""
+        if len(group) <= capacity:
+            return list(group), []
+        if capacity <= 1:
+            return [group[0]], group[1:]
+        head = [group[0]] if group[0].get("role") == "user" else []
+        tail_budget = capacity - len(head) - 1
+        tail = group[-1 - tail_budget:-1] if tail_budget > 0 else []
+        kept = head + tail + [group[-1]]
+        kept_ids = {id(item) for item in kept}
+        removed = [item for item in group if id(item) not in kept_ids]
+        return kept, removed
 
     @staticmethod
     def _turn_groups(messages: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
