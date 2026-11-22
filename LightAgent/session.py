@@ -799,8 +799,16 @@ class ContextCompactor:
         extra_system = system_messages[1:]
         non_system = [message for message in values if message.get("role") != "system"]
         keep_count = max_messages - len(system)
-        kept = non_system[-keep_count:]
-        removed = extra_system + non_system[:-keep_count]
+        # 按"轮"丢：一条 user 及其后的 assistant/tool 视为一组，整组保留或整组丢弃，
+        # 避免切出"有答无问"的孤立消息。最新一组即使超预算也保留，否则本轮问题会丢。
+        kept: list[dict[str, Any]] = []
+        used = 0
+        for group in reversed(self._turn_groups(non_system)):
+            if kept and used + len(group) > keep_count:
+                break
+            kept = group + kept
+            used += len(group)
+        removed = extra_system + non_system[:len(non_system) - len(kept)]
 
         while kept and kept[0].get("role") == "tool":
             removed.append(kept.pop(0))
@@ -820,6 +828,27 @@ class ContextCompactor:
             summary=summary,
             spilled=spilled,
         )
+
+    @staticmethod
+    def _turn_groups(messages: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+        """把非 system 消息按轮分组：user 开启新组，assistant/tool 归入当前组。"""
+        groups: list[list[dict[str, Any]]] = []
+        current: list[dict[str, Any]] = []
+        for message in messages:
+            role = message.get("role")
+            if role == "user" and current:
+                groups.append(current)
+                current = [message]
+            elif role == "user":
+                current = [message]
+            else:
+                if not current:
+                    current = [message]
+                else:
+                    current.append(message)
+        if current:
+            groups.append(current)
+        return groups
 
     def compact_to_budget(
             self,

@@ -350,6 +350,13 @@ def case_summary() -> None:
     check("超预算时生成摘要消息", bool(summaries), f"removed={result.removed_count}")
     check("压缩后回到预算内", tight.fits(result.messages), f"estimate={tight.estimate(result.messages)}")
     check("保留最近轮次原文", result.messages[-1]["role"] == "assistant" and result.messages[-2]["role"] == "user")
+    body = [m for m in result.messages if m.get("role") != "system"]
+    check("按轮保留不出现有答无问", bool(body) and body[0]["role"] == "user",
+          str([m["role"] for m in body[:4]]))
+    first_user = next((i for i, m in enumerate(body) if m["role"] == "user"), None)
+    check("助手消息前必有用户消息", first_user is not None
+          and all(any(m["role"] == "user" for m in body[:i]) for i, m in enumerate(body) if m["role"] == "assistant"),
+          str([m["role"] for m in body]))
     check("系统提示仍排在最前", result.messages[0]["role"] == "system" and not result.messages[0].get("metadata"))
 
     plain = ContextCompactor(max_inline_tool_chars=12000)
