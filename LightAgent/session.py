@@ -848,7 +848,10 @@ class ContextCompactor:
         if len(group) <= capacity:
             return list(group), []
         if capacity <= 1:
-            return [group[0]], group[1:]
+            # 只剩一个名额时保问题而不是保回答：压缩发生在下一次请求之前，
+            # 留下 user 才能让模型重新作答；留下上轮回答没有意义。
+            chosen = group[0] if group[0].get("role") == "user" else group[-1]
+            return [chosen], [item for item in group if item is not chosen]
         head = [group[0]] if group[0].get("role") == "user" else []
         tail_budget = capacity - len(head) - 1
         tail = group[-1 - tail_budget:-1] if tail_budget > 0 else []

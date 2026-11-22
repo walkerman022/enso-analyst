@@ -369,6 +369,13 @@ def case_summary() -> None:
     contents = [m["content"] for m in trimmed.messages]
     check("先丢最旧的工具结果", "工具结果5" in contents and "工具结果4" in contents
           and "工具结果1" not in contents and "工具结果2" not in contents, str(contents))
+
+    one_slot = ContextCompactor().compact(
+        [{"role": "system", "content": "sys"}, {"role": "user", "content": "问题"},
+         {"role": "tool", "content": "工具"}, {"role": "assistant", "content": "回答"}],
+        max_messages=2)
+    check("只剩一个名额时保问题", [m["content"] for m in one_slot.messages] == ["sys", "问题"],
+          str([m["content"] for m in one_slot.messages]))
     check("系统提示仍排在最前", result.messages[0]["role"] == "system" and not result.messages[0].get("metadata"))
 
     plain = ContextCompactor(max_inline_tool_chars=12000)
