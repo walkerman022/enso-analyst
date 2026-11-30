@@ -64,6 +64,7 @@ Prompt 里写"只能用工具结果"是约束，不是保证。平台把这件�
 | 运行时兜底 | 意图明确的问题由程序预取数据并注入；回答后检查**必需证据类型**（如 SOI/预测/分区）是否出现在账本，缺失则纠正一次，仍缺则标注证据缺口 |
 | 长会话压缩 | 按轮裁剪 + 约束感知摘要；用户口径、区域、基准期原样保留 |
 | 数据运维 | 每日检查 ONI / SOI / 分区数据新鲜度，`/ops/status` 返回滞后指标；页面「数据状态」可查 |
+| 数据运维 | 每日检查 ONI / SOI / 分区数据新鲜度，`/ops/status` 返回滞后指标；页面「数据状态」可查 |
 | HTTP 服务 | 浏览器交互界面 + `/ask` 同步问答、`/council` 异步任务（SQLite 状态、原子领取、崩溃恢复、运行中协作式取消）、`/health`、`/metrics`、API Key 与限流 |
 
 17 个业务工具。
@@ -152,6 +153,8 @@ curl -s -X POST http://127.0.0.1:8011/jobs/<job_id>/cancel  # 取消排队任务
 | `WEATHER_API_KEY` | 设置后必须带 `X-API-Key`，否则 401 |
 | `WEATHER_RATE_LIMIT` | 每分钟请求数，默认 120；0 表示关闭 |
 | `WEATHER_COUNCIL_WORKERS` | 会商 worker 数，默认 2；多进程共享 SQLite 原子领取 |
+| `WEATHER_OPS_ENABLED` | 是否启用每日数据检查，默认 1 |
+| `WEATHER_OPS_INTERVAL` | 检查间隔（秒），默认 86400 |
 | `WEATHER_OPS_ENABLED` | 是否启用每日数据检查，默认 1 |
 | `WEATHER_OPS_INTERVAL` | 检查间隔（秒），默认 86400 |
 
