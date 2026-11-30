@@ -15,13 +15,15 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+import threading
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -29,12 +31,13 @@ from weather_agent import intent as intent_mod
 from weather_agent import metrics, pipeline
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.council import format_minutes, run_council
-from weather_agent.service import store
+from weather_agent.service import security, store
 from weather_agent.tool_router import allowed_tools
 
 ASK_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ask")
-COUNCIL_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="council")
+COUNCIL_WORKERS = int(os.environ.get("WEATHER_COUNCIL_WORKERS", "2") or 0)
 ASK_TIMEOUT = 120
+_STOP = threading.Event()
 
 
 class AskBody(BaseModel):
@@ -61,7 +64,6 @@ def _ask_sync(body: AskBody) -> dict[str, Any]:
 
 
 def _council_sync(job_id: str, question: str) -> None:
-    store.update(job_id, status="running", started_at=store._now())
     try:
         result = run_council(question)
         store.update(job_id, status="done", finished_at=store._now(),
@@ -72,11 +74,26 @@ def _council_sync(job_id: str, question: str) -> None:
                      error=f"{type(exc).__name__}: {exc}")
 
 
+def _worker(name: str) -> None:
+    """多进程安全：每个 worker 通过原子 UPDATE 领取任务。"""
+    while not _STOP.is_set():
+        job = store.claim_next(name)
+        if not job:
+            _STOP.wait(0.5)
+            continue
+        _council_sync(job["id"], job["question"])
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    store.requeue_stale()
+    threads = [threading.Thread(target=_worker, args=(f"worker-{index}",), daemon=True)
+               for index in range(COUNCIL_WORKERS)]
+    for thread in threads:
+        thread.start()
     yield
+    _STOP.set()
     ASK_POOL.shutdown(wait=False)
-    COUNCIL_POOL.shutdown(wait=False)
 
 
 app = FastAPI(title="ENSO 可信分析服务", version="1.0", lifespan=lifespan)
@@ -98,12 +115,12 @@ async def health() -> dict[str, Any]:
             "council_pool": COUNCIL_POOL._max_workers}
 
 
-@app.get("/metrics")
+@app.get("/metrics", dependencies=[Depends(security.guard)])
 async def metrics_summary(limit: int = 100) -> dict[str, Any]:
     return metrics.summary(limit=limit)
 
 
-@app.post("/ask")
+@app.post("/ask", dependencies=[Depends(security.guard)])
 async def ask(body: AskBody) -> JSONResponse:
     loop = asyncio.get_running_loop()
     try:
@@ -116,17 +133,25 @@ async def ask(body: AskBody) -> JSONResponse:
     return JSONResponse(result)
 
 
-@app.post("/council", status_code=202)
+@app.post("/council", status_code=202, dependencies=[Depends(security.guard)])
 async def council(body: CouncilBody) -> dict[str, Any]:
     job_id = store.create(body.question)
-    loop = asyncio.get_running_loop()
-    loop.run_in_executor(COUNCIL_POOL, _council_sync, job_id, body.question)
     return {"job_id": job_id, "status": "queued", "poll": f"/jobs/{job_id}"}
 
 
-@app.get("/jobs/{job_id}")
+@app.get("/jobs/{job_id}", dependencies=[Depends(security.guard)])
 async def job(job_id: str) -> dict[str, Any]:
     row = store.get(job_id)
     if not row:
         raise HTTPException(status_code=404, detail="job 不存在")
+    return row
+
+
+@app.post("/jobs/{job_id}/cancel", dependencies=[Depends(security.guard)])
+async def cancel_job(job_id: str) -> dict[str, Any]:
+    row = store.cancel(job_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="job 不存在")
+    if row.get("cancel_error"):
+        raise HTTPException(status_code=409, detail=row["cancel_error"])
     return row

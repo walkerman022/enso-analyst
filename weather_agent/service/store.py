@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     finished_at TEXT,
     run_id TEXT,
     result TEXT,
-    error TEXT
+    error TEXT,
+    worker TEXT
 )
 """
 
@@ -38,6 +39,10 @@ def _connect(db_path: Path | None = None) -> sqlite3.Connection:
     connection = sqlite3.connect(path, timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute(SCHEMA)
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)").fetchall()}
+    if "worker" not in columns:
+        connection.execute("ALTER TABLE jobs ADD COLUMN worker TEXT")
+        connection.commit()
     return connection
 
 
@@ -64,6 +69,49 @@ def get(job_id: str, db_path: Path | None = None) -> dict[str, Any] | None:
     with closing(_connect(db_path)) as connection:
         row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     return dict(row) if row else None
+
+
+def claim_next(worker: str, db_path: Path | None = None) -> dict[str, Any] | None:
+    """原子领取一个 queued 任务；多进程并发时只有一个能拿到。"""
+    with closing(_connect(db_path)) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT * FROM jobs WHERE status = 'queued' ORDER BY created_at LIMIT 1"
+        ).fetchone()
+        if not row:
+            connection.commit()
+            return None
+        updated = connection.execute(
+            "UPDATE jobs SET status = 'running', started_at = ?, worker = ? "
+            "WHERE id = ? AND status = 'queued'",
+            (_now(), worker, row["id"]),
+        )
+        connection.commit()
+        if updated.rowcount != 1:
+            return None
+    return get(row["id"], db_path=db_path)
+
+
+def cancel(job_id: str, db_path: Path | None = None) -> dict[str, Any] | None:
+    """只取消排队中的任务；运行中的会商无法中断。"""
+    with closing(_connect(db_path)) as connection, connection:
+        changed = connection.execute(
+            "UPDATE jobs SET status = 'cancelled', finished_at = ? "
+            "WHERE id = ? AND status = 'queued'",
+            (_now(), job_id),
+        ).rowcount
+    row = get(job_id, db_path=db_path)
+    if row and changed == 0 and row["status"] == "running":
+        row["cancel_error"] = "任务已开始执行，无法取消"
+    return row
+
+
+def requeue_stale(db_path: Path | None = None) -> int:
+    """服务启动时把上次崩溃留下的 running 任务放回队列。"""
+    with closing(_connect(db_path)) as connection, connection:
+        return connection.execute(
+            "UPDATE jobs SET status = 'queued', worker = NULL WHERE status = 'running'"
+        ).rowcount
 
 
 def counts(db_path: Path | None = None) -> dict[str, int]:

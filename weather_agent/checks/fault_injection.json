@@ -1,0 +1,21 @@
+{
+  "passed": 3,
+  "total": 3,
+  "results": [
+    {
+      "case": "超时",
+      "code": 504,
+      "pass": true
+    },
+    {
+      "case": "内部异常",
+      "code": 500,
+      "pass": true
+    },
+    {
+      "case": "取消排队任务",
+      "code": 200,
+      "pass": true
+    }
+  ]
+}

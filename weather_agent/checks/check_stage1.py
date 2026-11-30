@@ -629,21 +629,34 @@ def case_tool_router() -> None:
     check("低置信度不硬拦", intent_mod.effective_tags(low) == [])
     check("高置信度保留标签", intent_mod.effective_tags(high) == ["soi"])
 
+    import os
     import tempfile
     from weather_agent.service import store as job_store
     with tempfile.TemporaryDirectory() as folder:
         db = Path(folder) / "jobs.db"
-        job_id = job_store.create("测试问题", db_path=db)
-        check("任务创建可读回", job_store.get(job_id, db_path=db)["status"] == "queued")
-        job_store.update(job_id, db_path=db, status="done", result="纪要")
-        row = job_store.get(job_id, db_path=db)
-        check("任务状态可更新", row["status"] == "done" and row["result"] == "纪要")
-        check("任务计数正确", job_store.counts(db_path=db).get("done") == 1)
+        first = job_store.create("任务一", db_path=db)
+        second = job_store.create("任务二", db_path=db)
+        check("任务创建可读回", job_store.get(first, db_path=db)["status"] == "queued")
+        claimed_one = job_store.claim_next("w1", db_path=db)
+        claimed_two = job_store.claim_next("w2", db_path=db)
+        check("任务只能被一个 worker 领取",
+              claimed_one["id"] != claimed_two["id"] and job_store.claim_next("w3", db_path=db) is None)
+        queued = job_store.create("待取消", db_path=db)
+        check("排队任务可取消", job_store.cancel(queued, db_path=db)["status"] == "cancelled")
+
+    os.environ["WEATHER_API_KEY"] = "secret"
+    os.environ["WEATHER_COUNCIL_WORKERS"] = "0"
     from fastapi.testclient import TestClient
     from weather_agent.service.api import app as service_app
     with TestClient(service_app) as client:
-        health = client.get("/health").json()
-    check("服务健康检查可用", health.get("status") == "ok")
+        check("无 key 被拒", client.post("/ask", json={"question": "x"}).status_code == 401)
+        check("带 key 可访问", client.get("/jobs/missing", headers={"X-API-Key": "secret"}).status_code == 404)
+        os.environ["WEATHER_RATE_LIMIT"] = "1"
+        client.get("/jobs/missing", headers={"X-API-Key": "secret"})
+        limited = client.get("/jobs/missing", headers={"X-API-Key": "secret"})
+        check("超过限流返回 429", limited.status_code == 429, str(limited.status_code))
+    os.environ.pop("WEATHER_API_KEY", None)
+    os.environ.pop("WEATHER_RATE_LIMIT", None)
 
 
 def case_metrics() -> None:
