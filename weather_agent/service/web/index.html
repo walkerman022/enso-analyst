@@ -735,10 +735,22 @@ $("refreshOps").onclick = loadOps;
 async function loadOps() {
   $("opsBody").innerHTML = `<div class="metric"><b>…</b><span>加载中</span></div>`;
   const { status, data } = await call("/ops/status");
-  if (status !== 200 || !data) { $("opsBody").innerHTML = `<div class="error">数据状态不可用</div>`; return; }
+  if (status === 404) {
+    $("opsBody").innerHTML = `<div class="error">接口不存在（HTTP 404）：当前 uvicorn 是旧版本，重启服务后再试。</div>`;
+    return;
+  }
+  if (status !== 200 || !data) {
+    $("opsBody").innerHTML = `<div class="error">数据状态不可用（HTTP ${status}）</div>`;
+    return;
+  }
+  if (data.enabled === false) {
+    $("opsSub").textContent = "数据检查已关闭";
+    $("opsBody").innerHTML = `<div class="metric"><b>off</b><span>WEATHER_OPS_ENABLED=0</span></div>`;
+    return;
+  }
   if (!data.indicators || !data.indicators.length) {
     $("opsSub").textContent = "还没有检查记录";
-    $("opsBody").innerHTML = `<div class="metric"><b>—</b><span>服务启动后会自动检查</span></div>`;
+    $("opsBody").innerHTML = `<div class="metric"><b>—</b><span>服务启动后会自动检查，稍后点刷新</span></div>`;
     return;
   }
   const labels = { fresh: "正常", stale: "滞后", error: "失败", unknown: "未知" };
