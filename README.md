@@ -1,63 +1,104 @@
-# enso-analyst
+# ENSO 业务化监测与可信分析平台
 
-![CI](https://github.com/walkerman022/enso-analyst/actions/workflows/weather-agent.yml/badge.svg)
+**Operational Monitoring & Trustworthy Analytics for ENSO**
 
-A tool-augmented LLM agent for ENSO monitoring, analysis and forecasting.
+面向 ENSO 监测值班与科研分析场景，把"现在是什么状态、为什么、接下来怎么演变"变成一条
+有证据链、有置信度、可复核的分析流程，而不是一次数据检索。
 
-The agent answers questions such as *"is this an El Niño year?"*, *"how is ONI defined?"* or
-*"what do the next months look like?"* by calling data tools, retrieving a curated knowledge base,
-and running a trained ENSO model. Its distinguishing feature is an **evidence ledger**: every number
-an answer cites is registered before the tool returns, then verified after the answer is generated.
+## 它解决什么问题
 
-## Why an evidence ledger
+| 任务 | 典型提问 | 输出 | 成功标准 |
+|---|---|---|---|
+| **事件判定** | 现在算不算厄尔尼诺？强度多少？ | 判定结论 + 判据 + 数据期 + 置信度 | 与官方口径一致；数值零编造 |
+| **归因分析** | 为什么这次偏强？海气是否一致？ | 海洋 / 大气 / 历史三侧证据 + 反证 + 分歧 | 每条结论至少两类证据；分歧必须列出 |
+| **演变研判** | 未来三个月怎么走？和 1997 年像不像？ | 预测区间 + 历史类比 + 推翻当前判断的条件 | 预测显式标注，不与观测混淆 |
 
-Prompt-level instructions ("only use tool results") are a constraint, not a guarantee. The ledger makes
-the check deterministic:
+**目标用户**：气候监测值班人员、ENSO 方向科研人员。
 
-1. Tools register each numeric value with its source and the period it belongs to (e.g. `2.46 / ASO 2026`).
-2. After generation, every number in the answer is matched against the ledger — exact, by object, or derived.
-3. Knowledge and web citations are checked against the ids actually retrieved in this run.
-4. Unverified values and mismatched periods are flagged (`annotate`) or blocked (`--strict`).
+**非目标**：通用气候问答、模型训练平台、面向公众的产品。
 
-Covered error types: fabricated values, period mismatch, fabricated citations.
-Not covered: qualitative claims and undefined comparison statements.
+## 为什么不是 RAG 知识库
 
-## Capabilities
+RAG 回答"资料里怎么写"，这个平台回答"当前状态是什么、证据够不够、哪里还有分歧"。
 
-- **Monitoring / statistics** — ONI, SOI, Niño 1+2/3/4, extremes, historical events, analogues
-- **Knowledge retrieval** — Qdrant vector search (1024-d) with Chinese-bigram keyword fallback and high-confidence fill;
-  with optional web fallback (Bing HTML) when the local corpus has no hit and `--web` is on
-- **Forecasting** — a trained physics-constrained ENSO model served in a separate Python environment;
-  outputs are marked as forecasts, with `issued_from` / `data_through` / `model_id`
-- **Council mode** — three role-scoped agents (ocean / atmosphere / history) plus a tool-less chief
-  that must report disagreements rather than averaging them away
+区别体现在三处：
 
-17 business tools in total.
+1. **数据来自观测与预测工具，不是文档片段**：ONI、SOI、Niño 分区、历史事件、本地预测模型；
+   知识库只用于判据定义和术语解释，是辅助角色。
+2. **输出是分析结论，不是检索片段**：每条结论绑定数据期、来源与置信度，并强制列出反证。
+3. **有校验层**：生成后逐项核对数值、时期与引用，而不是"检索到了就算有依据"。
 
-## Evaluation
+## 可信是怎么做到的：证据溯源层
 
-| Layer | What it checks | Size |
-|---|---|---|
-| Code-level | ledger binding, compaction, isolation, budget, cache, prediction, web fallback | 163 assertions |
-| End-to-end | answer correctness (data / knowledge / council / prediction) | 26 cases |
-| Tool choice | expected tool appears in the call sequence | 20 labels |
-| Tool choice (hard) | multi-intent, vague reference, future/current ambiguity | 8 cases |
-| Retrieval | recall@4 / MRR / nDCG@4 on labeled queries, plus out-of-domain false positives | 30 + 10 queries |
-| Faithfulness | cited claims supported by the cited chunk | 8 answers / 73 claims |
-| Stability | same question, three runs, core values agree | 5 questions × 3 |
+Prompt 里写"只能用工具结果"是约束，不是保证。平台把这件事做成确定性检查：
 
-The 163 offline assertions run in CI (`.github/workflows/weather-agent.yml`) and are compared against
-`weather_agent/checks/baseline.json`; a drop in passing count fails the build.
+| 术语 | 含义 |
+|---|---|
+| **证据注册表（Evidence Registry）** | 工具返回前登记数值、字段、来源、所属时期、角色 |
+| **证据溯源层（Evidence Provenance Layer）** | 注册表 + 查询接口 + 作用域隔离的整体 |
+| **数值-时期绑定校验（Temporal Grounding）** | 判断"这个值是否属于这个时期"，而不只是"这个值存在" |
+| **声明校验（Claim Verification）** | 生成后逐项核对回答中的数值、时期与引用 |
+| **引用归因校验（Citation Attribution）** | 引用 id 必须来自本轮实际召回集合 |
 
-```bash
-python weather_agent/checks/ci_check.py          # run and compare with baseline
-python weather_agent/checks/ci_check.py --update # refresh baseline
-python weather_agent/checks/eval_set.py          # end-to-end (requires API key)
-python -m weather_agent.checks.eval_retrieval --gate  # RAG: recall@4 / MRR / nDCG
-python -m weather_agent.checks.eval_faithfulness --gate  # generation: cited-claim support
+校验覆盖三类问题：
+
+- **数值编造**：回答里的数在注册表里找不到出处
+- **时期错配**：数值真实，但挂到了错误的季节/月份
+- **引用伪造**：引用了不存在的片段，或引用了本轮未召回的片段
+
+发现问题的处置：`annotate` 标注后放行（默认），`--strict` 直接拦截。
+
+## 核心能力
+
+| 能力 | 实现 |
+|---|---|
+| 实时监测 | ONI、SOI、Niño 1+2/3/4 分区距平；数据期与更新时间显式返回 |
+| 历史统计 | 极值事件、事件列表、历史类比演变（峰值后 +3/+6/+9/+12 季） |
+| 判据与术语 | 本地知识库（Qdrant 向量 + 中文二元词频兜底），仅在需要定义时调用 |
+| 演变研判 | 本地训练的物理约束 ENSO 模型，独立环境推理；输出带 `kind=forecast`、起报月、数据截止 |
+| 多角色会商 | 海洋 / 大气 / 历史三个隔离角色 + 无工具首席，强制输出一致点、分歧与置信度 |
+| 自动路由 | 关键词加权判断是否升级会商；`--council auto/always/never` 可控 |
+
+17 个业务工具。
+
+## 架构
+
+```
+接入层   CLI（--council / --session / --strict / --web）
+   ↓
+编排层   会商路由 · 单 Agent 循环 · 预算与超时 · 会话事件
+   ↓
+分析层   事件判定 · 归因分析 · 演变研判 · 会商汇总
+   ↓
+证据层   证据注册表（值 / 字段 / 来源 / 时期 / 角色）
+         声明校验（数值 / 时期 / 引用）
+   ↓
+数据层   NOAA ONI · SOI · Niño 分区 · 本地预测模型 · 知识库
+   ↓
+观测层   事件流 · metrics · 会商清单（run_id） · 评估门禁
 ```
 
-## Quick start
+## 评估
+
+| 层 | 检查内容 | 规模 | 是否进 CI |
+|---|---|---|---|
+| 代码级 | 证据绑定、压缩、隔离、预算、缓存、预测、路由 | 187 项断言 | 是 |
+| 端到端 | 回答正确性（数据 / 知识 / 会商 / 预测） | 26 条 | 否（需 API） |
+| 工具选择 | 期望工具出现在调用序列 | 20 条 + 8 条难样本 | 否 |
+| 检索 | recall@4 / MRR / nDCG@4 + 领域外误召回 | 30 + 10 条 | 关键词模式进 CI |
+| 忠实度 | 引用句是否被引用片段支持 | 8 条回答 / 73 句 | 是（读离线结果） |
+| 稳定性 | 同题三次，核心数值是否一致 | 5 题 × 3 次 | 否 |
+
+```bash
+python weather_agent/checks/ci_check.py                # 代码级门禁 + 基线对比
+python weather_agent/checks/eval_set.py                # 端到端（需 API key）
+python weather_agent/checks/eval_tools.py              # 工具选择
+python -m weather_agent.checks.eval_stability          # 稳定性
+```
+
+CI 只跑不依赖模型密钥的检查；其余三层本地跑，结果与历史基线人工对比。
+
+## 快速开始
 
 ```bash
 pip install -r requirements.txt
@@ -68,48 +109,54 @@ export EMBEDDING_API_KEY=...         # Qwen embedding endpoint (DashScope compat
 export EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 export EMBEDDING_MODEL=qwen3.7-text-embedding-flash
 
-python -m weather_agent.knowledge.build_index   # build once
-python -m weather_agent.cli "现在算不算厄尔尼诺？"       # 默认按问题自动决定是否会商
-python -m weather_agent.cli --council never "..."        # 强制单 Agent
-python -m weather_agent.cli --council always "..."       # 强制会商
+python -m weather_agent.knowledge.build_index            # 构建知识库（一次）
+python -m weather_agent.cli "现在算不算厄尔尼诺？"          # 自动决定是否升级会商
+python -m weather_agent.cli --council never "..."         # 强制单 Agent
+python -m weather_agent.cli --council always "..."        # 强制会商
 python -m weather_agent.cli --session demo "那未来三个月呢？"
-python -m weather_agent.cli --web "2026 年厄尔尼诺对秘鲁渔业有什么报道？"
-python -m weather_agent.cli --strict "ONI 最新值是多少？"   # block instead of annotate
-python -m weather_agent.council "这次厄尔尼诺和 1997 年比怎么样？"
+python -m weather_agent.cli --strict "ONI 最新值是多少？"  # 无出处直接拦截
+python -m weather_agent.council "这次和 1997 年比怎么样？"
 ```
 
-Forecasting requires the model environment configured in `weather_agent/models.json`
-(separate interpreter with PyTorch); the Agent process does not import torch.
+预测需要 `weather_agent/models.json` 里配置的模型环境（独立解释器，带 PyTorch）；
+Agent 进程本身不导入 torch。
 
-## Repository layout
+## 目录
 
 ```
 weather_agent/
   agent.py            assembly: instructions, tools, budget, guardrails
   prompts.py          19 rules, including forecast/observation separation
-  evidence.py         ledger (value + source + field + object), scoped per role
-  number_check.py     five-level verification + citation checks
+  evidence.py         证据注册表（value + source + field + object + role），按角色分域
+  number_check.py     五级校验 + 引用归因
   cache.py            TTL text cache for upstream data
-  knowledge/          corpus, chunking, hybrid retrieval, citation registry
-  tools/              data, statistics, plotting, retrieval, prediction
-  checks/             code-level assertions, end-to-end evals, CI gate, baseline
-  council.py          three experts + tool-less chief
-  web_search.py       optional web fallback with snippet sanitisation
+  router.py           会商路由（关键词加权）
+  knowledge/          语料、切分、混合检索、引用注册
+  tools/              数据、统计、绘图、检索、预测
+  checks/             代码级断言、端到端评估、CI 门禁、基线
+  council.py          三专家 + 无工具首席
+  web_search.py       可选联网兜底
 LightAgent/           agent framework (Apache-2.0, see README.zh-CN.md)
 ```
 
-## Data and limits
+## 数据与限制
 
-- ONI/SOI from NOAA CPC; regional indices from NOAA PSL; knowledge base from NOAA, CPC and CMA pages
-  plus 24 hand-written cards.
-- Forecast checkpoint was trained on data through 2026-02; real-time forecasting is therefore not
-  available. The agent reports `data_through` and refuses to present forecasts as observations.
-- Multi-user operation is not supported: preferences are global, sessions have no authentication,
-  and both SQLite stores assume a single writer.
-- No structured output yet: quantitative verification relies on text extraction, so clauses with
-  several periods or purely qualitative comparisons are only partially covered.
+- ONI/SOI 来自 NOAA CPC；分区指数来自 NOAA PSL；知识库由 NOAA、CPC、CMA 页面与 24 张手写卡片构成。
+- 预测模型训练数据截至 2026-02，实时预测能力受限；回答会显式给出 `data_through`，拒绝把预测表述为观测。
+- 不支持多用户：偏好是全局的，会话无鉴权，两个 SQLite 库都假设单写入者。
+- 未做结构化输出：定量校验依赖文本抽取，含多个时期或纯定性比较的句子只被部分覆盖。
+- 只覆盖热带太平洋指标，未做全球遥相关（IOD、大西洋尼诺等）。
+- 会商是无状态单轮，不接续多轮对话。
+
+## 文档
+
+- [实现细节](学习/气象Agent实现细节.md)
+- [源码带读](学习/气象Agent带读.md)
+- [面试复盘与改造方案](学习/面试复盘_六点改造.md)
 
 ## License
 
 The agent code in `weather_agent/` is released under the MIT License.
 It builds on LightAgent v0.11.1 (Apache-2.0); the framework license is retained in `LICENSE`.
+
+![CI](https://github.com/walkerman022/enso-analyst/actions/workflows/weather-agent.yml/badge.svg)
