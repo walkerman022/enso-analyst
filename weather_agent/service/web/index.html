@@ -315,6 +315,7 @@
     <p class="sub" id="opsSub">每日检查数据是否更新</p>
     <div id="opsBody"></div>
     <div class="modal-actions">
+      <button class="secondary" id="runOps">立即检查</button>
       <button class="secondary" id="refreshOps">刷新</button>
       <button class="primary" id="closeOps">关闭</button>
     </div>
@@ -732,6 +733,15 @@ $("opsBtn").onclick = async () => {
 };
 $("closeOps").onclick = () => $("opsModal").classList.remove("open");
 $("refreshOps").onclick = loadOps;
+$("runOps").onclick = async () => {
+  const btn = $("runOps");
+  btn.disabled = true; btn.textContent = "检查中…";
+  const { status, data } = await call("/ops/run", { method: "POST" });
+  btn.disabled = false; btn.textContent = "立即检查";
+  if (status !== 200) { toast(status === 401 ? "鉴权失败：先填 API Key" : "检查失败：" + status); return; }
+  toast("检查完成");
+  await loadOps();
+};
 async function loadOps() {
   $("opsBody").innerHTML = `<div class="metric"><b>…</b><span>加载中</span></div>`;
   const { status, data } = await call("/ops/status");
@@ -754,17 +764,20 @@ async function loadOps() {
     return;
   }
   const labels = { fresh: "正常", stale: "滞后", error: "失败", unknown: "未知" };
-  $("opsSub").textContent = data.stale?.length ? "存在滞后或失败：" + data.stale.join("、") : "全部指标正常";
+  const rate = Object.entries(data.availability || {}).map(([k, v]) => `${k} ${Math.round((v.rate || 0) * 100)}%`).join(" · ");
+  $("opsSub").textContent = (data.stale?.length ? "存在异常：" + data.stale.join("、") : "全部指标正常") + (rate ? " ｜ 近 7 天拉取成功率：" + rate : "");
   $("opsBody").innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:12.5px">
     <tr><th style="text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)">指标</th>
         <th style="text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)">数据期</th>
         <th style="text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)">状态</th>
-        <th style="text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)">滞后</th></tr>
+        <th style="text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)">滞后</th>
+        <th style="text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)">质检</th></tr>
     ${data.indicators.map((row) => `<tr>
       <td style="padding:6px;border-bottom:1px solid #f1eee5">${esc(row.indicator)}</td>
       <td style="padding:6px;border-bottom:1px solid #f1eee5">${esc(row.period || "—")}</td>
       <td style="padding:6px;border-bottom:1px solid #f1eee5"><span class="tag ${row.status === "fresh" ? "ok" : "gray"}">${esc(labels[row.status] || row.status)}</span></td>
       <td style="padding:6px;border-bottom:1px solid #f1eee5">${row.age_days == null ? "—" : row.age_days + " 天"}</td>
+      <td style="padding:6px;border-bottom:1px solid #f1eee5">${row.revised ? '<span class="tag gray">已修订</span> ' : ""}${(row.qc || []).length ? `<span title="${esc(row.qc.join("；"))}" class="tag gray">${row.qc.length} 项</span>` : '<span class="tag ok">通过</span>'}</td>
     </tr>`).join("")}</table>`;
 }
 

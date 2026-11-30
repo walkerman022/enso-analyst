@@ -167,7 +167,18 @@ async def ops_status() -> dict[str, Any]:
     rows = ops_health.latest()
     stale = [row["indicator"] for row in rows if row["status"] != "fresh"]
     return {"enabled": OPS_ENABLED, "interval_s": OPS_INTERVAL,
-            "stale": stale, "indicators": rows}
+            "stale": stale, "indicators": rows, "availability": ops_health.availability(7)}
+
+
+@app.post("/ops/run", dependencies=[Depends(security.guard)])
+async def ops_run() -> dict[str, Any]:
+    loop = asyncio.get_running_loop()
+    try:
+        results = await asyncio.wait_for(
+            loop.run_in_executor(ASK_POOL, ops_health.run_checks), timeout=180)
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=504, detail="数据检查超时")
+    return {"results": results, "availability": ops_health.availability(7)}
 
 
 @app.get("/metrics", dependencies=[Depends(security.guard)])

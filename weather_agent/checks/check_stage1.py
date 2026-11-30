@@ -650,6 +650,7 @@ def case_tool_router() -> None:
         queued = job_store.create("待取消", db_path=db)
         check("排队任务可取消", job_store.cancel(queued, db_path=db)["status"] == "cancelled")
 
+    from weather_agent.ops import health as ops_health
     os.environ["WEATHER_API_KEY"] = "secret"
     os.environ["WEATHER_COUNCIL_WORKERS"] = "0"
     os.environ["WEATHER_OPS_ENABLED"] = "0"
@@ -665,14 +666,29 @@ def case_tool_router() -> None:
         limited = client.get("/jobs/missing", headers=identity)
         check("超过限流返回 429", limited.status_code == 429, str(limited.status_code))
         check("数据状态接口可用", client.get("/ops/status").status_code == 200)
+        check("手动检查需要鉴权", client.post("/ops/run").status_code == 401)
+        original_run = ops_health.run_checks
+        ops_health.run_checks = lambda: [{"indicator": "ONI", "status": "fresh"}]
+        try:
+            check("手动检查可触发", client.post(
+                "/ops/run", headers={"X-API-Key": "secret", "X-Client-ID": _uuid.uuid4().hex}
+            ).status_code == 200)
+        finally:
+            ops_health.run_checks = original_run
     from datetime import date as _date
-    from weather_agent.ops import health as ops_health
     check("季节标签解析", ops_health.parse_period("ASO 2026") == _date(2026, 9, 15))
     check("滞后判定", ops_health.freshness(_date(2026, 1, 1), 45, today=_date(2026, 4, 1))[0] == "stale")
     with tempfile.TemporaryDirectory() as folder:
         db = Path(folder) / "ops.db"
         ops_health.record("ONI", "ASO 2026", "2026-11-03", "fresh", 10, 120, db_path=db)
         check("健康记录可读回", ops_health.latest(db_path=db)[0]["status"] == "fresh")
+        ops_health.record("ONI", "ASO 2026", "2026-11-03", "error", None, 90, db_path=db)
+        rate = ops_health.availability(db_path=db)["ONI"]["rate"]
+        check("可用率按成功次数计算", rate == 0.5, str(rate))
+    check("值域质检能拦住异常值", any("超出" in issue for issue in
+          ops_health.quality("ONI", {"value": 12.0})))
+    check("连续性质检能发现缺期", any("间隔" in issue for issue in ops_health.quality(
+        "SOI", {"latest": {"soi": -1.1}, "data": [{"period": "2026-08"}, {"period": "2026-10"}]})))
 
     from LightAgent.cancellation import CancellationToken
     from weather_agent.council import EXPERTS, run_expert

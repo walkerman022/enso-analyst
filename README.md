@@ -63,8 +63,8 @@ Prompt 里写"只能用工具结果"是约束，不是保证。平台把这件�
 | 调用前语义闸门 | 按工具能力标签拦截“拿错指标”的调用（如问 SOI 却调 ONI），并拦截相同参数重复调用 |
 | 运行时兜底 | 意图明确的问题由程序预取数据并注入；回答后检查**必需证据类型**（如 SOI/预测/分区）是否出现在账本，缺失则纠正一次，仍缺则标注证据缺口 |
 | 长会话压缩 | 按轮裁剪 + 约束感知摘要；用户口径、区域、基准期原样保留 |
-| 数据运维 | 每日检查 ONI / SOI / 分区数据新鲜度，`/ops/status` 返回滞后指标；页面「数据状态」可查 |
-| 数据运维 | 每日检查 ONI / SOI / 分区数据新鲜度，`/ops/status` 返回滞后指标；页面「数据状态」可查 |
+| 数据运维 | 每日检查 ONI / SOI / 分区：新鲜度、值域、连续性、字段完整性、修订检测；异常状态告警（webhook/日志）、近 7 天拉取成功率、`POST /ops/run` 手动触发 |
+| 数据运维 | 每日检查 ONI / SOI / 分区：新鲜度、值域、连续性、字段完整性、修订检测；异常状态告警（webhook/日志）、近 7 天拉取成功率、`POST /ops/run` 手动触发 |
 | HTTP 服务 | 浏览器交互界面 + `/ask` 同步问答、`/council` 异步任务（SQLite 状态、原子领取、崩溃恢复、运行中协作式取消）、`/health`、`/metrics`、API Key 与限流 |
 
 17 个业务工具。
@@ -95,6 +95,7 @@ Prompt 里写"只能用工具结果"是约束，不是保证。平台把这件�
 | 工具选择 | 期望工具出现在调用序列 | 20 条 + 8 条难样本 | 否 |
 | CLI 链路 | 意图标签、闸门、预取、缺口重试一起测 | 9 条 | 否（需 API） |
 | 故障注入 | 超时 504、内部异常 500、任务取消 | 3 条 | 是（不调模型） |
+| 数据运维 | 值域/连续性质检、滞后判定、可用率 | 断言覆盖 | 是 |
 | 并发压测 | 20 并发 /ask（mock），p95、吞吐 | 20 请求 | 否 |
 | 检索 | recall@4 / MRR / nDCG@4 + 领域外误召回 | 30 + 10 条 | 关键词模式进 CI |
 | 忠实度 | 引用句是否被引用片段支持 | 8 条回答 / 73 句 | 是（读离线结果） |
@@ -155,8 +156,16 @@ curl -s -X POST http://127.0.0.1:8011/jobs/<job_id>/cancel  # 取消排队任务
 | `WEATHER_COUNCIL_WORKERS` | 会商 worker 数，默认 2；多进程共享 SQLite 原子领取 |
 | `WEATHER_OPS_ENABLED` | 是否启用每日数据检查，默认 1 |
 | `WEATHER_OPS_INTERVAL` | 检查间隔（秒），默认 86400 |
+| `WEATHER_OPS_WEBHOOK` | 状态异常/恢复时 POST 的 webhook（可选） |
 | `WEATHER_OPS_ENABLED` | 是否启用每日数据检查，默认 1 |
 | `WEATHER_OPS_INTERVAL` | 检查间隔（秒），默认 86400 |
+| `WEATHER_OPS_WEBHOOK` | 状态异常/恢复时 POST 的 webhook（可选） |
+
+外部调度（不依赖服务进程，适合 Windows 计划任务 / cron）：
+
+```bash
+python -m weather_agent.ops.run   # 退出码 1 表示有 stale/error/invalid
+```
 
 预测需要 `weather_agent/models.json` 里配置的模型环境（独立解释器，带 PyTorch）；
 Agent 进程本身不导入 torch。
