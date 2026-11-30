@@ -576,6 +576,9 @@ def case_tool_router() -> None:
     check("预取数值缺失可检测", tool_guard.missing("未来", "没有数据", fake)
           and not tool_guard.missing("未来", "预测 2026-03 为 1.06", fake))
     check("兜底包含预测数值", "1.058" in tool_guard.fallback(fake))
+    from weather_agent.cli import _needs_data
+    check("数据型问题识别", _needs_data("最近 ONI 是多少") and _needs_data("未来三个月怎么走"))
+    check("闲聊不触发接地重试", not _needs_data("你好，介绍一下你自己"))
 
 
 def case_metrics() -> None:

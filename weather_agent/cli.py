@@ -23,7 +23,15 @@ from weather_agent import evidence, metrics
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.router import should_convene
 from weather_agent.tool_router import allowed_tools
-from weather_agent import tool_guard
+from weather_agent import tool_guard, number_check
+
+
+_DATA_WORDS = ("多少", "是多少", "最近", "现在", "当前", "历史", "预测", "未来",
+               "趋势", "画", "对比", "峰值", "最强", "几季", "哪一年", "怎么样")
+
+
+def _needs_data(question: str) -> bool:
+    return any(word in (question or "") for word in _DATA_WORDS)
 
 
 def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | None = None,
@@ -43,16 +51,32 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
     reply = agent.run(effective_query, tools=runtime_tools,
                       history=None if session_id else history, session_id=session_id)
     text = reply if isinstance(reply, str) else str(reply)
+    def _retry(reason: str) -> str | None:
+        retry_query = f"{query}\n\n{block}\n\n{reason}" if block else f"{query}\n\n{reason}"
+        try:
+            reply2 = agent.run(retry_query, tools=runtime_tools,
+                               history=None if session_id else history, session_id=session_id)
+            return reply2 if isinstance(reply2, str) else str(reply2)
+        except Exception:
+            return None
+
     if prefetched and tool_guard.missing(query, text, prefetched):
-        retry_query = (f"{query}\n\n{block}\n\n"
-                       "上一轮没有使用预取数据。本轮必须引用其中的具体数值，不要另行取数。")
-        retry = agent.run(retry_query, tools=runtime_tools,
-                          history=None if session_id else history, session_id=session_id)
-        retry_text = retry if isinstance(retry, str) else str(retry)
-        if not tool_guard.missing(query, retry_text, prefetched):
+        retry_text = _retry("上一轮没有使用预取数据。本轮必须引用其中的具体数值，不要另行取数。")
+        if retry_text and not tool_guard.missing(query, retry_text, prefetched):
             text = retry_text
         else:
             text = text + "\n\n" + tool_guard.fallback(prefetched)
+    elif _needs_data(query):
+        # 通用兜底：没有调工具，或答案里有无法核实的数值 → 纠正一次
+        after_tools = metrics.snapshot(agent)["tool_calls"]
+        tools_used = after_tools - before["tool_calls"]
+        checked = number_check.verify(text, scope="default")
+        if tools_used <= 0 or not checked.ok:
+            reason = ("上一轮没有调用任何数据工具，回答缺少依据。"
+                      "本轮必须先调用相关工具，再基于返回结果回答。")
+            retry_text = _retry(reason)
+            if retry_text:
+                text = retry_text
     latency_ms = int((time.perf_counter() - started) * 1000)
     history.append({"role": "user", "content": query})
     history.append({"role": "assistant", "content": text})
