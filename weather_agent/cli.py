@@ -24,6 +24,7 @@ from weather_agent.cached_agent import build_cached_agent
 from weather_agent.router import should_convene
 from weather_agent.tool_router import allowed_tools
 from weather_agent import tool_guard, number_check
+from weather_agent.evidence_requirements import missing_evidence
 
 
 _DATA_WORDS = ("多少", "是多少", "最近", "现在", "当前", "历史", "预测", "未来",
@@ -71,12 +72,24 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
         after_tools = metrics.snapshot(agent)["tool_calls"]
         tools_used = after_tools - before["tool_calls"]
         checked = number_check.verify(text, scope="default")
-        if tools_used <= 0 or not checked.ok:
-            reason = ("上一轮没有调用任何数据工具，回答缺少依据。"
-                      "本轮必须先调用相关工具，再基于返回结果回答。")
+        gaps = missing_evidence(query)
+        if tools_used <= 0 or gaps or not checked.ok:
+            parts = []
+            if tools_used <= 0:
+                parts.append("没有调用任何数据工具")
+            if gaps:
+                parts.append("缺少必需证据：" + "、".join(gaps))
+            if not checked.ok:
+                parts.append("存在无法核实的数值")
+            reason = ("上一轮" + "；".join(parts) + "。本轮必须调用能提供这些证据的工具，"
+                      "再基于返回结果回答。")
             retry_text = _retry(reason)
             if retry_text:
                 text = retry_text
+                # 纠正后仍缺证据，就在回答里明确标出，不假装完整
+                still = missing_evidence(query)
+                if still:
+                    text += "\n\n【证据缺口】本轮缺少：" + "、".join(still) + "。"
     latency_ms = int((time.perf_counter() - started) * 1000)
     history.append({"role": "user", "content": query})
     history.append({"role": "assistant", "content": text})

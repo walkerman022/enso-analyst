@@ -579,6 +579,13 @@ def case_tool_router() -> None:
     from weather_agent.cli import _needs_data
     check("数据型问题识别", _needs_data("最近 ONI 是多少") and _needs_data("未来三个月怎么走"))
     check("闲聊不触发接地重试", not _needs_data("你好，介绍一下你自己"))
+    from weather_agent.evidence_requirements import missing_evidence
+    only_oni = [{"source": "ONI/NOAA CPC", "field": "anom", "value": 2.46}]
+    check("问 SOI 但只有 ONI 判为缺证据",
+          missing_evidence("最近 SOI 怎么样", entries=only_oni) == ["SOI（大气侧）"],
+          str(missing_evidence("最近 SOI 怎么样", entries=only_oni)))
+    with_soi = only_oni + [{"source": "SOI/NOAA CPC", "field": "soi", "value": -1.1}]
+    check("有 SOI 证据则不缺", missing_evidence("最近 SOI 怎么样", entries=with_soi) == [])
 
 
 def case_metrics() -> None:
