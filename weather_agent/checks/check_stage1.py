@@ -330,7 +330,7 @@ def case_council_wiring() -> None:
 
 def case_summary() -> None:
     """摘要压缩：触发条件、无数字约束、保留最近轮次、无摘要器时降级。"""
-    from weather_agent.summarizer import fallback_summary, strip_numbers
+    from weather_agent.summarizer import extract_constraints, fallback_summary, with_constraints, strip_numbers
 
     check("清洗后不含阿拉伯数字", not any(ch.isdigit() for ch in strip_numbers("ONI 2.46，2026 年 8-10 月")),
           strip_numbers("ONI 2.46，2026 年 8-10 月"))
@@ -341,6 +341,15 @@ def case_summary() -> None:
         messages.append({"role": "assistant", "content": "可以从海温距平和环流场两个角度看，" + "细节" * 30})
 
     check("回退摘要不含数字", not any(ch.isdigit() for ch in fallback_summary(messages)))
+
+    constrained = [{"role": "user", "content": "以后统一按 NOAA 五季判据，只看东部型。"}]
+    extracted = extract_constraints(constrained)
+    check("约束抽取命中口径与区域", any("NOAA" in item for item in extracted)
+          and any("东部型" in item for item in extracted), str(extracted))
+    kept = fallback_summary(constrained)
+    check("回退摘要保留约束", "约束（沿用）" in kept and "东部型" in kept, kept[:60])
+    twice = with_constraints(with_constraints("意图：查厄尔尼诺。", constrained), constrained)
+    check("约束不重复追加", twice.count("约束（沿用）：") == 1, twice[:80])
 
     tight = ContextBudget(max_tokens=900, reserved_output_tokens=200, chars_per_token=1.8)
     compactor = ContextCompactor(summarizer=lambda items: "意图：研究厄尔尼诺影响。\n前提：待确认。\n范围：早前多轮。",

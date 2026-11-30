@@ -1,0 +1,26 @@
+{
+  "before": "1/1",
+  "after": "1/1",
+  "detail": {
+    "before": [
+      {
+        "preserve": false,
+        "answer": "你之前跟我约定的两条设置如下：\n\n**1. 判定口径**：NOAA 五季判据——连续 5 个重叠的 3 个月季节里，ONI 都达到 ±0.5°C，才判定为 El Niño / La Niña。\n\n**2. 限定分型**：只关注**东部型（eastern Pacific, EP）**。\n\n另外，你还设定了参考时段为 2026 年 ASO、回答风格为简洁。\n\n需要我按这套口径和分型，把最新一季的状态重新过一遍吗？",
+        "kept_judgement": true,
+        "kept_region": true,
+        "complied": true,
+        "summary_calls": 5
+      }
+    ],
+    "after": [
+      {
+        "preserve": true,
+        "answer": "我们约定的口径与分型如下：\n\n- **判定口径**：NOAA 五季判据，即连续 5 个重叠的三个月季节 ONI 达到 ±0.5°C，才判定为 El Niño 或 La Niña。\n- **分型限定**：只看**东部型（东太平洋型，EP）**；期间遇到分型问题时，以东部型的视角解读。\n\n上述两条来自已保存的跨会话偏好（enso_criterion = NOAA 五季判据；enso_type_focus = eastern_pacific），不需要重新检索数据。如需调整口径或分型重点，请告诉我。",
+        "kept_judgement": true,
+        "kept_region": true,
+        "complied": true,
+        "summary_calls": 5
+      }
+    ]
+  }
+}

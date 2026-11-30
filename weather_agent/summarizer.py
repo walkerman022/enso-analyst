@@ -34,6 +34,7 @@ SUMMARY_SYSTEM = """你在帮一个对话系统做上下文压缩。把你收到
 
 4. 如果输入里带有"已有摘要"，必须把其中的意图、前提、范围合并进新摘要，不能丢掉。
    连续压缩时，旧摘要就是唯一还留着的早期信息。
+5. 用户明确设定的口径、区域、范围、偏好必须保留，用原话或等价短语；不要用数字表达。
 
 输出格式（三行，不加标题符号）：
 意图：……
@@ -46,7 +47,57 @@ def strip_numbers(text: str) -> str:
     return _NUMBER_CLEANER.sub("", text or "")
 
 
-def fallback_summary(messages: list[dict[str, Any]], limit: int = 240) -> str:
+# 约束句的判定词：只保留"用户设定了规则"的句子，不保留提问
+_CONSTRAINT_MARKERS = (
+    "按", "按照", "采用", "只看", "仅看", "只统计", "不要", "别", "必须",
+    "统一", "以后", "记住", "口径", "偏好", "约束", "沿用",
+)
+
+
+def extract_constraints(messages: list[dict[str, Any]], limit: int = 8) -> list[str]:
+    """从被丢弃的消息里抽取用户设定，用于在摘要中原文保留。
+
+    为什么单独抽：模型摘要会丢约束（实测 A/B 保留率 0/3），而约束一旦丢了，
+    后续回答会按默认口径走，且账本无法发现"口径错了"。
+    """
+    found: list[str] = []
+    for message in messages:
+        text = str(message.get("content", ""))
+        if message.get("role") == "system" and "约束（沿用）：" in text:
+            block = text.split("约束（沿用）：", 1)[1]
+            for item in re.split(r"[；;]", block):
+                item = strip_numbers(item).strip()[:40]
+                if item and item not in found:
+                    found.append(item)
+        if message.get("role") != "user":
+            continue
+        for segment in re.split(r"[。；;\n]", text):
+            segment = segment.strip()
+            if not (6 <= len(segment) <= 80):
+                continue
+            if segment.endswith(("？", "?")):
+                continue
+            if any(marker in segment for marker in _CONSTRAINT_MARKERS):
+                cleaned = strip_numbers(segment).strip().strip("。；; ")[:40]
+                if cleaned and cleaned not in found:
+                    found.append(cleaned)
+            if len(found) >= limit:
+                return found[:limit]
+    return found[:limit]
+
+
+def with_constraints(text: str, messages: list[dict[str, Any]], *, force: bool = False) -> str:
+    """把约束清单原样附在摘要末尾；已出现的约束不重复（force=True 时强制附上）。"""
+    items = extract_constraints(messages)
+    if not force:
+        items = [item for item in items if item not in text]
+    if not items:
+        return text
+    return text.rstrip() + "\n约束（沿用）：" + "；".join(items)
+
+
+def fallback_summary(messages: list[dict[str, Any]], limit: int = 240,
+                     keep_constraints: bool = True) -> str:
     """确定性回退：截取用户原话，去掉数字。
 
     不如模型摘要连贯，但满足两条硬约束：一定不含数字、一定不会调用失败。
@@ -57,10 +108,10 @@ def fallback_summary(messages: list[dict[str, Any]], limit: int = 240) -> str:
             continue
         content = strip_numbers(str(message.get("content", ""))).strip()
         if content:
-            lines.append(content[:24])
-    if not lines:
-        return "早前对话已压缩（内容为空）。"
-    return "早前对话已压缩，用户先后问过：" + "；".join(lines[-4:]) + "。"
+            lines.append(content[:24].strip("。；; "))
+    base = ("早前对话已压缩（内容为空）。" if not lines
+            else "早前对话已压缩，用户先后问过：" + "；".join(lines[-4:]) + "。")
+    return with_constraints(base, messages, force=True) if keep_constraints else base
 
 
 def make_summarizer(
@@ -68,6 +119,7 @@ def make_summarizer(
         model: str | None = None,
         timeout: float = 60.0,
         max_chars: int = 600,
+        preserve_constraints: bool = True,
 ) -> Callable[[list[dict[str, Any]]], str]:
     """返回一个可直接传给 ContextCompactor 的摘要函数。"""
     credentials = load_credentials()
@@ -117,12 +169,16 @@ def make_summarizer(
             text = response.choices[0].message.content or ""
         except Exception:
             # 摘要失败不能影响主流程：退回确定性摘要
-            return fallback_summary(messages)
+            return fallback_summary(messages) if preserve_constraints else fallback_summary(messages, keep_constraints=False)
 
         cleaned = strip_numbers(text).strip()
         if len(cleaned) < 10:
-            cleaned = fallback_summary(messages)
-        cleaned = cleaned[:max_chars]
+            cleaned = (fallback_summary(messages) if preserve_constraints
+                       else fallback_summary(messages, keep_constraints=False))
+        elif preserve_constraints:
+            cleaned = with_constraints(cleaned, messages)[:max_chars + 200]
+        else:
+            cleaned = cleaned[:max_chars]
         if len(cache) < 8:
             cache[fingerprint] = cleaned
         return cleaned
