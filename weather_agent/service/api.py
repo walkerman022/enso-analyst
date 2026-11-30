@@ -34,12 +34,15 @@ from weather_agent import metrics, obs, pipeline, web_search
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.council import format_minutes, run_council
 from weather_agent.service import security, store
+from weather_agent.ops import health as ops_health
 from LightAgent.cancellation import CancellationToken
 from weather_agent.tool_router import allowed_tools
 
 ASK_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ask")
 COUNCIL_WORKERS = int(os.environ.get("WEATHER_COUNCIL_WORKERS", "2") or 0)
 ASK_TIMEOUT = 120
+OPS_ENABLED = os.environ.get("WEATHER_OPS_ENABLED", "1") != "0"
+OPS_INTERVAL = int(os.environ.get("WEATHER_OPS_INTERVAL", "86400") or 86400)
 _STOP = threading.Event()
 _TOKENS: dict[str, CancellationToken] = {}
 _TOKEN_LOCK = threading.Lock()
@@ -95,6 +98,16 @@ def _council_sync(job_id: str, question: str, job: dict | None = None) -> None:
             _TOKENS.pop(job_id, None)
 
 
+def _ops_worker() -> None:
+    """每日检查数据新鲜度；失败不退出，下一轮继续。"""
+    while not _STOP.is_set():
+        try:
+            ops_health.run_checks()
+        except Exception:
+            pass
+        _STOP.wait(OPS_INTERVAL)
+
+
 def _worker(name: str) -> None:
     """多进程安全：每个 worker 通过原子 UPDATE 领取任务。"""
     while not _STOP.is_set():
@@ -110,6 +123,8 @@ async def lifespan(app: FastAPI):
     store.requeue_stale()
     threads = [threading.Thread(target=_worker, args=(f"worker-{index}",), daemon=True)
                for index in range(COUNCIL_WORKERS)]
+    if OPS_ENABLED:
+        threads.append(threading.Thread(target=_ops_worker, daemon=True))
     for thread in threads:
         thread.start()
     yield
@@ -145,6 +160,14 @@ async def index() -> FileResponse:
 async def health() -> dict[str, Any]:
     return {"status": "ok", "jobs": store.counts(),
             "ask_pool": ASK_POOL._max_workers, "council_workers": COUNCIL_WORKERS}
+
+
+@app.get("/ops/status")
+async def ops_status() -> dict[str, Any]:
+    rows = ops_health.latest()
+    stale = [row["indicator"] for row in rows if row["status"] != "fresh"]
+    return {"enabled": OPS_ENABLED, "interval_s": OPS_INTERVAL,
+            "stale": stale, "indicators": rows}
 
 
 @app.get("/metrics", dependencies=[Depends(security.guard)])

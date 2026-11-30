@@ -652,6 +652,7 @@ def case_tool_router() -> None:
 
     os.environ["WEATHER_API_KEY"] = "secret"
     os.environ["WEATHER_COUNCIL_WORKERS"] = "0"
+    os.environ["WEATHER_OPS_ENABLED"] = "0"
     from fastapi.testclient import TestClient
     from weather_agent.service.api import app as service_app
     with TestClient(service_app) as client:
@@ -663,6 +664,16 @@ def case_tool_router() -> None:
         client.get("/jobs/missing", headers=identity)
         limited = client.get("/jobs/missing", headers=identity)
         check("超过限流返回 429", limited.status_code == 429, str(limited.status_code))
+        check("数据状态接口可用", client.get("/ops/status").status_code == 200)
+    from datetime import date as _date
+    from weather_agent.ops import health as ops_health
+    check("季节标签解析", ops_health.parse_period("ASO 2026") == _date(2026, 9, 15))
+    check("滞后判定", ops_health.freshness(_date(2026, 1, 1), 45, today=_date(2026, 4, 1))[0] == "stale")
+    with tempfile.TemporaryDirectory() as folder:
+        db = Path(folder) / "ops.db"
+        ops_health.record("ONI", "ASO 2026", "2026-11-03", "fresh", 10, 120, db_path=db)
+        check("健康记录可读回", ops_health.latest(db_path=db)[0]["status"] == "fresh")
+
     from LightAgent.cancellation import CancellationToken
     from weather_agent.council import EXPERTS, run_expert
     token = CancellationToken()
