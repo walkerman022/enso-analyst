@@ -23,6 +23,7 @@ from __future__ import annotations
 import functools
 import logging
 import re
+from bisect import bisect_left, bisect_right
 from contextvars import ContextVar
 from typing import Any
 
@@ -35,6 +36,51 @@ _ACTIVE_SCOPE: ContextVar[str] = ContextVar("active_scope", default=DEFAULT_SCOP
 
 # scope -> 条目列表。条目结构：数值 + 数据源 + 字段路径 + 所属对象（时间标签）
 _LEDGERS: dict[str, list[dict[str, Any]]] = {}
+_INDEX: dict[str, dict[str, Any]] = {}
+_VERSION: dict[str, int] = {}
+
+
+def _bucket(value: float) -> int:
+    return int(round(value * 100))
+
+
+def _build_index(scope: str) -> dict[str, Any]:
+    ledger = _ledger(scope)
+    ordered = sorted(ledger, key=lambda item: item["value"])
+    by_object: dict[str, list[dict[str, Any]]] = {}
+    for item in ledger:
+        by_object.setdefault(item.get("object") or "", []).append(item)
+    return {
+        "key": _VERSION.get(scope, 0),
+        "values": [item["value"] for item in ordered],
+        "items": ordered,
+        "by_object": by_object,
+        "derived": None,
+    }
+
+
+def _index(scope: str) -> dict[str, Any]:
+    cached = _INDEX.get(scope)
+    if cached is None or cached["key"] != _VERSION.get(scope, 0):
+        cached = _build_index(scope)
+        _INDEX[scope] = cached
+    return cached
+
+
+def _derived_index(scope: str) -> dict[int, list[tuple[str, float]]]:
+    cached = _index(scope)
+    if cached["derived"] is None:
+        table: dict[int, list[tuple[str, float]]] = {}
+        ledger = _ledger(scope)[:300]
+        for index, left in enumerate(ledger):
+            for right in ledger[index + 1:]:
+                a, b = left["value"], right["value"]
+                for expression, result in ((f"{a:g}-{b:g}", a - b),
+                                           (f"{b:g}-{a:g}", b - a),
+                                           (f"{a:g}+{b:g}", a + b)):
+                    table.setdefault(_bucket(result), []).append((expression, result))
+        cached["derived"] = table
+    return cached["derived"]
 
 # 单个 scope 的条目上限：超出就丢最旧的（FIFO）。
 # 不设上限的后果是长会话内存只增不减、回查全量扫描越来越慢；
@@ -83,6 +129,7 @@ def merge_into(target: str, sources: list[str]) -> int:
     merged = _ledger(target)
     for source in sources:
         merged.extend(_ledger(source))
+    _VERSION[target] = _VERSION.get(target, 0) + 1
     return len(merged)
 
 
@@ -91,9 +138,13 @@ def reset(scope: str | None = DEFAULT_SCOPE) -> None:
     if scope is None:
         _LEDGERS.clear()
         _CITATIONS.clear()
+        _VERSION.clear()
+        _INDEX.clear()
         return
     _ledger(scope).clear()
     _CITATIONS.pop(scope, None)
+    _VERSION[scope] = _VERSION.get(scope, 0) + 1
+    _INDEX.pop(scope, None)
 
 
 def scopes() -> list[str]:
@@ -137,12 +188,14 @@ def record(
                        "object": object_label, "role": scope})
         if len(ledger) > MAX_PER_SCOPE:
             del ledger[: len(ledger) - MAX_PER_SCOPE]
+        _VERSION[scope] = _VERSION.get(scope, 0) + 1
         count += 1
     elif isinstance(payload, str) and _NUMERIC_STRING.match(payload.strip()):
         ledger.append({"value": float(payload.strip()), "source": source, "field": field,
                        "object": object_label, "role": scope})
         if len(ledger) > MAX_PER_SCOPE:
             del ledger[: len(ledger) - MAX_PER_SCOPE]
+        _VERSION[scope] = _VERSION.get(scope, 0) + 1
         count += 1
     return count
 
@@ -163,20 +216,25 @@ def values(scope: str | None = None) -> list[float]:
 
 def lookup(field: str, object_label: str, scope: str | None = None) -> dict[str, Any] | None:
     """按字段名 + 对象标签取一条记录，用于确定性推导（如季节→中心月）。"""
-    for item in _ledger(scope or _ACTIVE_SCOPE.get()):
-        if item.get("object") == object_label and str(item.get("field", "")).endswith(field):
+    for item in _index(scope or _ACTIVE_SCOPE.get())["by_object"].get(object_label, []):
+        if str(item.get("field", "")).endswith(field):
             return item
     return None
 
 
 def match(number: float, tolerance: float, scope: str | None = None) -> dict[str, Any] | None:
     """在账本里找与 number 相差不超过 tolerance 的记录，找不到返回 None。"""
+    scope = scope or _ACTIVE_SCOPE.get()
+    index = _index(scope)
+    values, items = index["values"], index["items"]
+    left = bisect_left(values, number - tolerance)
+    right = bisect_right(values, number + tolerance)
     best: dict[str, Any] | None = None
     best_diff = tolerance
-    for item in _ledger(scope):
-        diff = abs(item["value"] - number)
+    for position in range(left, right):
+        diff = abs(values[position] - number)
         if diff <= best_diff:
-            best = item
+            best = items[position]
             best_diff = diff
     return best
 
@@ -191,9 +249,7 @@ def match_for_object(
     scope = scope or _ACTIVE_SCOPE.get()
     best: dict[str, Any] | None = None
     best_diff = tolerance
-    for item in _ledger(scope):
-        if item.get("object") != object_label:
-            continue
+    for item in _index(scope)["by_object"].get(object_label, []):
         diff = abs(item["value"] - number)
         if diff <= best_diff:
             best = item
@@ -270,16 +326,13 @@ def match_derived(
     只做加减，不做乘除：乘除容易凑出巧合值，会把真正编造的数字放过去。
     """
     scope = scope or _ACTIVE_SCOPE.get()
-    values = [item["value"] for item in _ledger(scope)[:max_entries]]
-    for index, left in enumerate(values):
-        for right in values[index + 1:]:
-            for expression, result in (
-                    (f"{left:g}-{right:g}", left - right),
-                    (f"{right:g}-{left:g}", right - left),
-                    (f"{left:g}+{right:g}", left + right),
-            ):
-                if abs(result - number) <= tolerance:
-                    return {"value": number, "source": "derived", "field": expression}
+    table = _derived_index(scope)
+    center = _bucket(number)
+    span = max(1, int(tolerance * 100) + 1)
+    for bucket in range(center - span, center + span + 1):
+        for expression, result in table.get(bucket, []):
+            if abs(result - number) <= tolerance:
+                return {"value": number, "source": "derived", "field": expression}
     return None
 
 

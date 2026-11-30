@@ -1,0 +1,13 @@
+{
+  "ledger": 2000,
+  "numbers_per_verify": 12,
+  "linear": {
+    "cold_ms": 86.0,
+    "median_ms": 87.1
+  },
+  "indexed": {
+    "cold_ms": 117.9,
+    "median_ms": 0.1
+  },
+  "speedup_median": 871.0
+}

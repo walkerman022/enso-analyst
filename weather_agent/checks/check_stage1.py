@@ -126,6 +126,17 @@ def case_number_check() -> None:
 
 def case_derived() -> None:
     evidence.reset()
+    for value in (2.46, 2.16, 1.86, 0.30, 4.56, 1.71):
+        evidence.record("idx/test", {"v": value})
+    check("索引能查到后写入的值", evidence.match(4.56, 0.005) is not None)
+    linear = lambda target: any(abs(item["value"] - target) <= 0.005 for item in evidence.entries())
+    check("索引与线性结果一致", all(
+        (evidence.match(target, 0.005) is not None) == linear(target)
+        for target in (2.46, 9.99, 1.71, 0.0001)), "逐值对比")
+    # 一位小数容差 0.05，派生值可能落在相隔多个桶的位置
+    tight = evidence.match_derived(0.6, 0.05)
+    check("派生分桶覆盖容差范围", tight is not None, str(tight))
+    evidence.reset()
     evidence.record("t", {"latest": 2.16, "change": 0.36})
     result = number_check.verify("据此推算上一季为 1.80。")
     check("派生量（两数之差）被放行", result.ok, result.summary())
