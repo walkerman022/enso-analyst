@@ -63,7 +63,7 @@ Prompt 里写"只能用工具结果"是约束，不是保证。平台把这件�
 | 调用前语义闸门 | 按工具能力标签拦截“拿错指标”的调用（如问 SOI 却调 ONI），并拦截相同参数重复调用 |
 | 运行时兜底 | 意图明确的问题由程序预取数据并注入；回答后检查**必需证据类型**（如 SOI/预测/分区）是否出现在账本，缺失则纠正一次，仍缺则标注证据缺口 |
 | 长会话压缩 | 按轮裁剪 + 约束感知摘要；用户口径、区域、基准期原样保留 |
-| HTTP 服务 | `/ask` 同步问答、`/council` 异步任务（SQLite 状态、原子领取、崩溃恢复、运行中协作式取消）、`/health`、`/metrics`、API Key 与限流 |
+| HTTP 服务 | 浏览器交互界面 + `/ask` 同步问答、`/council` 异步任务（SQLite 状态、原子领取、崩溃恢复、运行中协作式取消）、`/health`、`/metrics`、API Key 与限流 |
 
 17 个业务工具。
 
@@ -127,7 +127,7 @@ python -m weather_agent.cli --strict "ONI 最新值是多少？"  # 无出处直
 python -m weather_agent.council "这次和 1997 年比怎么样？"
 ```
 
-服务模式：
+服务模式（浏览器打开 `http://127.0.0.1:8011/` 使用交互界面，`/docs` 是接口文档）：
 
 ```bash
 uvicorn weather_agent.service.api:app --port 8011

@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import os
+from pathlib import Path
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +26,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from weather_agent import intent as intent_mod
@@ -113,6 +114,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ENSO 可信分析服务", version="1.0", lifespan=lifespan)
+WEB_INDEX = Path(__file__).resolve().parent / "web" / "index.html"
 
 
 @app.middleware("http")
@@ -128,6 +130,11 @@ async def request_id(request: Request, call_next):
     response.headers["X-Elapsed-MS"] = str(elapsed)
     obs.reset_request_id(token)
     return response
+
+
+@app.get("/", include_in_schema=False)
+async def index() -> FileResponse:
+    return FileResponse(WEB_INDEX)
 
 
 @app.get("/health")

@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ENSO 可信分析平台</title>
+<style>
+  :root {
+    --bg: #faf9f5;
+    --panel: #ffffff;
+    --ink: #1f1e1b;
+    --muted: #6f6d66;
+    --line: #e7e4da;
+    --sidebar: #151514;
+    --sidebar-ink: #e8e6df;
+    --sidebar-muted: #8d8a80;
+    --accent: #c96442;
+    --accent-soft: #f7ece6;
+    --ok: #2f7d5b;
+    --warn: #b7791f;
+    --radius: 12px;
+    --shadow: 0 1px 2px rgba(31,30,27,.05), 0 8px 24px rgba(31,30,27,.05);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex; overflow: hidden;
+  }
+  button, textarea, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  /* sidebar */
+  .sidebar {
+    width: 252px; flex: 0 0 252px; background: var(--sidebar); color: var(--sidebar-ink);
+    display: flex; flex-direction: column; padding: 14px 10px 10px;
+  }
+  .brand { display: flex; gap: 10px; align-items: center; padding: 6px 8px 16px; }
+  .brand-mark {
+    width: 28px; height: 28px; border-radius: 9px; background: var(--accent);
+    display: grid; place-items: center; font-weight: 700; color: #fff; font-size: 13px;
+  }
+  .brand-name { font-size: 13px; font-weight: 600; letter-spacing: .2px; }
+  .brand-sub { font-size: 11px; color: var(--sidebar-muted); }
+  .new-chat {
+    width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 10px;
+    background: #232321; color: var(--sidebar-ink); border: 1px solid #2f2f2c;
+    border-radius: 9px; text-align: left; font-size: 13px;
+  }
+  .new-chat:hover { background: #2b2b28; }
+  .side-label { font-size: 11px; color: var(--sidebar-muted); padding: 18px 8px 6px; letter-spacing: .4px; }
+  .sessions { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .session-item {
+    display: flex; align-items: center; gap: 8px; padding: 8px 9px; border-radius: 8px;
+    color: #cfccc3; font-size: 12.5px; background: transparent; border: 0; text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .session-item:hover { background: #232321; }
+  .session-item.active { background: #2a2a27; color: #fff; }
+  .session-dot { width: 6px; height: 6px; border-radius: 50%; background: #4b4a45; flex: 0 0 6px; }
+  .session-item.active .session-dot { background: var(--accent); }
+  .side-footer { border-top: 1px solid #2b2b28; padding-top: 8px; display: grid; gap: 2px; }
+  .side-btn {
+    display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 9px;
+    background: transparent; border: 0; color: #cfccc3; border-radius: 8px; font-size: 12.5px;
+  }
+  .side-btn:hover { background: #232321; }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #6b6961; }
+  .status-dot.ok { background: #4fa57a; }
+  .status-dot.bad { background: #d0604d; }
+
+  /* main */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
+  .topbar {
+    height: 54px; flex: 0 0 54px; display: flex; align-items: center; gap: 12px;
+    padding: 0 22px; border-bottom: 1px solid var(--line); background: rgba(250,249,245,.9);
+    backdrop-filter: blur(6px);
+  }
+  .topbar-title { font-size: 13px; color: var(--muted); }
+  .segmented { margin-left: auto; display: flex; background: #efede6; border-radius: 8px; padding: 3px; }
+  .segmented button {
+    border: 0; background: transparent; padding: 5px 11px; border-radius: 6px;
+    font-size: 12.5px; color: var(--muted);
+  }
+  .segmented button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .ghost-btn {
+    border: 1px solid var(--line); background: #fff; border-radius: 8px;
+    padding: 6px 10px; font-size: 12.5px; color: var(--muted);
+  }
+  .ghost-btn:hover { border-color: #d5d1c5; color: var(--ink); }
+
+  .chat { flex: 1; overflow-y: auto; padding: 26px 22px 10px; }
+  .thread { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  .empty { max-width: 700px; margin: 7vh auto 0; text-align: center; }
+  .empty h1 { font-size: 26px; font-weight: 650; margin: 0 0 8px; letter-spacing: -.3px; }
+  .empty p { color: var(--muted); margin: 0 0 22px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .example {
+    border: 1px solid var(--line); background: #fff; border-radius: 999px;
+    padding: 7px 13px; font-size: 12.5px; color: #54524c;
+  }
+  .example:hover { border-color: #cfcabb; background: #fffdf8; }
+
+  .msg { display: flex; gap: 12px; }
+  .msg.user { flex-direction: row-reverse; }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 8px; flex: 0 0 28px;
+    display: grid; place-items: center; font-size: 11px; font-weight: 650;
+  }
+  .msg.assistant .avatar { background: var(--accent); color: #fff; }
+  .msg.user .avatar { background: #e6e2d7; color: #5b584f; }
+  .bubble-wrap { min-width: 0; max-width: calc(100% - 44px); }
+  .msg.user .bubble-wrap { display: flex; flex-direction: column; align-items: flex-end; }
+  .meta { display: flex; gap: 7px; align-items: center; margin-bottom: 5px; font-size: 11px; color: var(--muted); }
+  .bubble {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 13px 15px; box-shadow: var(--shadow); overflow-wrap: anywhere;
+  }
+  .msg.user .bubble { background: #f1eee4; border-color: #e4dfd1; box-shadow: none; }
+  .bubble p { margin: 0 0 9px; } .bubble p:last-child { margin-bottom: 0; }
+  .bubble h1,.bubble h2,.bubble h3 { margin: 14px 0 8px; font-size: 15px; }
+  .bubble ul { margin: 6px 0 10px; padding-left: 20px; }
+  .bubble li { margin: 3px 0; }
+  .bubble code { background: #f1eee4; padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
+  .bubble table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 12.5px; }
+  .bubble th, .bubble td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+  .bubble th { background: #f7f5ee; }
+  .bubble pre {
+    background: #f7f5ee; border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 12px; overflow-x: auto; font-size: 12px; line-height: 1.55;
+  }
+  .toolbar { display: flex; gap: 10px; margin-top: 5px; }
+  .toolbar button { border: 0; background: transparent; color: #9a978d; font-size: 11px; padding: 0; }
+  .toolbar button:hover { color: var(--accent); }
+
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+    border-radius: 999px; background: var(--accent-soft); color: #a34f31;
+    font-size: 11px; line-height: 1.7;
+  }
+  .tag.gray { background: #efede6; color: #6f6d66; }
+  .tag.ok { background: #e8f3ed; color: var(--ok); }
+
+  .typing { display: inline-flex; gap: 4px; padding: 3px 0; }
+  .typing i { width: 5px; height: 5px; border-radius: 50%; background: #b9b4a7; animation: bob 1s infinite; }
+  .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bob { 0%,60%,100% { transform: translateY(0); opacity:.5 } 30% { transform: translateY(-4px); opacity:1 } }
+
+  .clarify { border: 1px solid #e9d8cc; background: #fffaf6; border-radius: var(--radius); padding: 13px 15px; }
+  .clarify-title { font-weight: 600; margin-bottom: 8px; color: #8d452c; }
+  .clarify-options { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+  .clarify-options button {
+    border: 1px solid #e6cfc0; background: #fff; color: #7d4029;
+    border-radius: 999px; padding: 5px 11px; font-size: 12px;
+  }
+  .clarify-options button:hover { background: var(--accent-soft); }
+
+  .job { border: 1px solid var(--line); background: #fff; border-radius: var(--radius); padding: 13px 15px; }
+  .job-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .job-title { font-weight: 600; font-size: 13px; }
+  .steps { display: flex; gap: 6px; margin: 8px 0 4px; }
+  .step { flex: 1; height: 4px; border-radius: 999px; background: #ece9df; }
+  .step.done { background: var(--ok); } .step.active { background: var(--accent); }
+  .job-note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .job pre { max-height: 360px; }
+
+  .composer-wrap { padding: 10px 22px 16px; }
+  .composer {
+    max-width: 820px; margin: 0 auto; background: #fff; border: 1px solid #ddd8c9;
+    border-radius: 14px; box-shadow: var(--shadow); padding: 10px 10px 8px;
+  }
+  .composer:focus-within { border-color: #c96442; box-shadow: 0 0 0 3px rgba(201,100,66,.08); }
+  .composer textarea {
+    width: 100%; border: 0; outline: 0; resize: none; background: transparent;
+    min-height: 24px; max-height: 180px; padding: 2px 4px; line-height: 1.55;
+  }
+  .composer-row { display: flex; align-items: center; gap: 8px; padding: 4px 2px 0; }
+  .hint { color: #a5a196; font-size: 11px; }
+  .send {
+    margin-left: auto; border: 0; background: var(--accent); color: #fff;
+    border-radius: 8px; padding: 7px 14px; font-size: 12.5px; font-weight: 550;
+  }
+  .send:disabled { opacity: .45; cursor: not-allowed; }
+  .send.stop { background: #4b4a45; }
+
+  /* modal */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(20,19,17,.32); display: none;
+    place-items: center; padding: 20px; z-index: 30;
+  }
+  .modal-mask.open { display: grid; }
+  .modal {
+    width: min(560px, 100%); background: #fff; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.2);
+    padding: 20px 22px; max-height: 86vh; overflow-y: auto;
+  }
+  .modal h2 { font-size: 16px; margin: 0 0 4px; }
+  .modal p.sub { color: var(--muted); font-size: 12.5px; margin: 0 0 16px; }
+  .field { margin-bottom: 13px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+  .field input {
+    width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; outline: none;
+  }
+  .field input:focus { border-color: #c96442; }
+  .metric-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+  .metric { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .metric b { display: block; font-size: 18px; font-weight: 650; letter-spacing: -.3px; }
+  .metric span { color: var(--muted); font-size: 11.5px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .primary { border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 8px 14px; }
+  .secondary { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 14px; }
+  .error { color: #a33a2a; background: #fdf0ec; border: 1px solid #f2d5cb; border-radius: 8px; padding: 8px 11px; font-size: 12.5px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    background: #26251f; color: #fff; border-radius: 8px; padding: 8px 14px; font-size: 12.5px;
+    opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 40;
+  }
+  .toast.show { opacity: 1; }
+  @media (max-width: 820px) {
+    .sidebar { display: none; }
+    .topbar { padding: 0 14px; } .chat { padding: 18px 12px 6px; }
+    .composer-wrap { padding: 8px 10px 12px; }
+    .bubble-wrap { max-width: calc(100% - 40px); }
+  }
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-mark">EN</div>
+    <div>
+      <div class="brand-name">ENSO 可信分析</div>
+      <div class="brand-sub">Operational Monitoring</div>
+    </div>
+  </div>
+  <button class="new-chat" id="newChat">
+    <span style="font-size:15px;line-height:1">+</span> 新对话
+  </button>
+  <div class="side-label">最近会话</div>
+  <div class="sessions" id="sessions"></div>
+  <div class="side-footer">
+    <button class="side-btn" id="healthBtn"><span class="status-dot" id="healthDot"></span><span id="healthText">服务状态检查中</span></button>
+    <button class="side-btn" id="metricsBtn"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 13V8M6 13V4M10 13V9M14 13V2"/></svg> 运行指标</button>
+    <button class="side-btn" id="settingsBtn"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.4"/><path d="M8 1.6v2M8 12.4v2M1.6 8h2M12.4 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M12.5 3.5l-1.4 1.4M4.9 11.1l-1.4 1.4"/></svg> 设置</button>
+  </div>
+</aside>
+
+<main class="main">
+  <header class="topbar">
+    <div class="topbar-title" id="threadTitle">新对话</div>
+    <div class="segmented" id="modeSwitch">
+      <button data-mode="ask" class="active">单 Agent</button>
+      <button data-mode="council">多角色会商</button>
+    </div>
+    <button class="ghost-btn" id="clearThread">清空</button>
+  </header>
+
+  <div class="chat" id="chat">
+    <div class="thread" id="thread">
+      <div class="empty" id="empty">
+        <h1>问一个 ENSO 问题</h1>
+        <p>判定当前状态、解释成因，或预判未来演变。所有数值会做证据校验。</p>
+        <div class="examples" id="examples"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="composer-wrap">
+    <div class="composer">
+      <textarea id="input" rows="1" placeholder="输入问题，Enter 发送，Shift+Enter 换行"></textarea>
+      <div class="composer-row">
+        <span class="hint" id="modeHint">单 Agent · 约 6 秒</span>
+        <button class="send" id="send">发送</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="modal-mask" id="settingsModal">
+  <div class="modal">
+    <h2>设置</h2>
+    <p class="sub">API Key 只保存在本机浏览器；服务未开启鉴权时可留空。</p>
+    <div class="field">
+      <label>API Key（X-API-Key）</label>
+      <input id="apiKey" type="password" placeholder="未开启鉴权可留空" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label>会话 ID（自动生成，可修改）</label>
+      <input id="sessionId" type="text" />
+    </div>
+    <div class="modal-actions">
+      <button class="secondary" id="closeSettings">取消</button>
+      <button class="primary" id="saveSettings">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="metricsModal">
+  <div class="modal">
+    <h2>运行指标</h2>
+    <p class="sub" id="metricsSub">最近 100 次运行</p>
+    <div class="metric-grid" id="metricGrid"></div>
+    <div class="modal-actions">
+      <button class="secondary" id="refreshMetrics">刷新</button>
+      <button class="primary" id="closeMetrics">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = {
+  mode: "ask",
+  sessionId: localStorage.getItem("enso.session") || newSessionId(),
+  apiKey: localStorage.getItem("enso.key") || "",
+  sessions: JSON.parse(localStorage.getItem("enso.sessions") || "[]"),
+  messages: {},
+  pending: null,
+  activeJob: null,
+};
+localStorage.setItem("enso.session", state.sessionId);
+$("apiKey").value = state.apiKey;
+$("sessionId").value = state.sessionId;
+
+function newSessionId() {
+  return "web-" + Math.random().toString(36).slice(2, 10);
+}
+function toast(text) {
+  const el = $("toast"); el.textContent = text; el.classList.add("show");
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 2200);
+}
+function headers() {
+  const h = { "Content-Type": "application/json" };
+  if (state.apiKey) h["X-API-Key"] = state.apiKey;
+  return h;
+}
+function esc(text) {
+  return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function inline(text) {
+  return esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+function renderMarkdown(raw) {
+  const lines = String(raw || "").split(/\r?\n/);
+  const out = [];
+  let list = null;
+  let fence = false;
+  let buf = [];
+  let table = [];
+  const closeList = () => { if (list) { out.push("</" + list + ">"); list = null; } };
+  const flushTable = () => {
+    if (!table.length) return;
+    const head = table.shift();
+    out.push("<table><tr>" + head.map((c) => "<th>" + inline(c) + "</th>").join("") + "</tr>");
+    table.forEach((row) => {
+      out.push("<tr>" + row.map((c) => "<td>" + inline(c) + "</td>").join("") + "</tr>");
+    });
+    out.push("</table>");
+    table = [];
+  };
+  for (const line of lines) {
+    if (line.trim().startsWith("```")) {
+      closeList(); flushTable();
+      if (!fence) { fence = true; buf = []; }
+      else { out.push("<pre><code>" + esc(buf.join("\n")) + "</code></pre>"); fence = false; }
+      continue;
+    }
+    if (fence) { buf.push(line); continue; }
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      closeList();
+      const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) table.push(cells);
+      continue;
+    }
+    flushTable();
+    if (/^\s*[-*]\s+/.test(line)) {
+      if (list !== "ul") { closeList(); out.push("<ul>"); list = "ul"; }
+      out.push("<li>" + inline(line.replace(/^\s*[-*]\s+/, "")) + "</li>");
+      continue;
+    }
+    if (/^\s*\d+\.\s+/.test(line)) {
+      if (list !== "ol") { closeList(); out.push("<ol>"); list = "ol"; }
+      out.push("<li>" + inline(line.replace(/^\s*\d+\.\s+/, "")) + "</li>");
+      continue;
+    }
+    if (/^#{1,3}\s+/.test(line)) {
+      closeList();
+      const level = line.match(/^#+/)[0].length;
+      out.push("<h" + level + ">" + inline(line.replace(/^#{1,3}\s+/, "")) + "</h" + level + ">");
+      continue;
+    }
+    if (!line.trim()) { closeList(); continue; }
+    closeList(); out.push("<p>" + inline(line) + "</p>");
+  }
+  closeList(); flushTable();
+  return out.join("") || "<p></p>";
+}
+function addMessage(role, html, meta) {
+  const empty = $("empty"); if (empty) empty.remove();
+  const wrap = document.createElement("div");
+  wrap.className = "msg " + role;
+  wrap.innerHTML = `<div class="avatar">${role === "assistant" ? "EN" : "你"}</div>
+    <div class="bubble-wrap">
+      ${meta ? `<div class="meta">${meta}</div>` : ""}
+      <div class="bubble">${html}</div>
+      <div class="toolbar"><button data-copy>复制</button></div>
+    </div>`;
+  wrap.querySelector("[data-copy]").onclick = () => {
+    navigator.clipboard?.writeText(wrap.querySelector(".bubble").innerText).then(() => toast("已复制"));
+  };
+  $("thread").appendChild(wrap);
+  scrollBottom();
+  return wrap;
+}
+function addUser(text) {
+  addMessage("user", "<p>" + esc(text).replace(/\n/g, "<br>") + "</p>");
+  const list = state.messages[state.sessionId] || (state.messages[state.sessionId] = []);
+  list.push({ role: "user", content: text });
+  saveSessions();
+}
+function addAssistant(raw, tags, confidence, extraMeta) {
+  const metaBits = [];
+  if (tags && tags.length) metaBits.push(`<span class="tag">${tags.map((t) => esc(t)).join(" · ")}</span>`);
+  if (typeof confidence === "number" && confidence > 0) metaBits.push(`<span class="tag gray">置信度 ${confidence.toFixed(2)}</span>`);
+  if (extraMeta) metaBits.push(extraMeta);
+  const node = addMessage("assistant", renderMarkdown(raw), metaBits.join(" "));
+  const list = state.messages[state.sessionId] || (state.messages[state.sessionId] = []);
+  list.push({ role: "assistant", content: raw });
+  saveSessions();
+  return node;
+}
+function scrollBottom() {
+  const chat = $("chat"); chat.scrollTop = chat.scrollHeight;
+}
+function setBusy(busy) {
+  state.busy = busy;
+  const stoppable = busy && !!state.activeJob;
+  $("send").textContent = stoppable ? "停止" : "发送";
+  $("send").classList.toggle("stop", stoppable);
+  $("send").disabled = busy && !stoppable;
+}
+function typing() {
+  const node = document.createElement("div");
+  node.className = "msg assistant"; node.id = "typing";
+  node.innerHTML = `<div class="avatar">EN</div><div class="bubble-wrap"><div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div></div>`;
+  $("thread").appendChild(node); scrollBottom();
+}
+function stopTyping() { $("typing")?.remove(); }
+
+async function call(path, options = {}) {
+  const response = await fetch(path, { ...options, headers: { ...headers(), ...(options.headers || {}) } });
+  let data = null;
+  try { data = await response.json(); } catch (_) {}
+  return { status: response.status, data };
+}
+
+async function sendAsk(question) {
+  addUser(question);
+  typing();
+  try {
+    const { status, data } = await call("/ask", {
+      method: "POST",
+      body: JSON.stringify({ question, session_id: state.sessionId }),
+    });
+    stopTyping();
+    if (status === 401) return addAssistant("鉴权失败：请在设置里填写正确的 API Key。");
+    if (status === 429) return addAssistant("请求过于频繁，请稍后再试。");
+    if (status === 504) return addAssistant("本次分析超时（>120 秒），请缩小问题范围。");
+    if (status !== 200 || !data) return addAssistant("服务返回异常：" + status);
+    if (data.status === "clarification") {
+      addClarify(data.question, data.intent || []);
+      return;
+    }
+    addAssistant(data.answer || "", data.intent || [], data.confidence);
+  } catch (err) {
+    stopTyping();
+    addAssistant("请求失败：" + esc(err.message));
+  } finally {
+    setBusy(false);
+  }
+}
+
+function addClarify(question, tags) {
+  const node = addMessage("assistant", `
+    <div class="clarify">
+      <div class="clarify-title">需要确认</div>
+      <div>${esc(question)}</div>
+      <div class="clarify-options">
+        <button data-opt="大气侧 SOI">大气侧 SOI</button>
+        <button data-opt="海洋侧 ONI">海洋侧 ONI</button>
+        <button data-opt="Niño 分区">Niño 分区</button>
+        <button data-opt="未来预测">未来预测</button>
+      </div>
+    </div>`);
+  state.pending = question;
+  node.querySelectorAll("[data-opt]").forEach((btn) => {
+    btn.onclick = () => {
+      const merged = (state.pending ? state.pending + "\n用户补充：" : "") + btn.dataset.opt;
+      state.pending = null;
+      node.remove();
+      sendAsk(merged);
+    };
+  });
+}
+
+async function sendCouncil(question) {
+  addUser(question);
+  const { status, data } = await call("/council", { method: "POST", body: JSON.stringify({ question }) });
+  if (status !== 202 || !data) {
+    addAssistant(status === 401 ? "鉴权失败：请检查 API Key。" : "提交会商失败：" + status);
+    setBusy(false);
+    return;
+  }
+  const card = addMessage("assistant", `
+    <div class="job" data-job="${esc(data.job_id)}">
+      <div class="job-head"><span class="tag">会商任务</span><span class="job-title">${esc(question)}</span></div>
+      <div class="steps"><div class="step active"></div><div class="step"></div><div class="step"></div></div>
+      <div class="job-note">已提交，等待 worker 领取…</div>
+      <div class="job-actions"></div>
+    </div>`);
+  const jobId = data.job_id;
+  state.activeJob = jobId;
+  setBusy(true);
+  pollJob(jobId, card);
+}
+
+async function pollJob(jobId, card) {
+  const box = card.querySelector(".job");
+  const note = box.querySelector(".job-note");
+  const steps = box.querySelectorAll(".step");
+  const actions = box.querySelector(".job-actions");
+  const paint = (stage) => {
+    steps.forEach((s, i) => { s.className = "step" + (i < stage ? " done" : i === stage ? " active" : ""); });
+  };
+  while (true) {
+    const { status, data } = await call("/jobs/" + jobId);
+    if (status === 401) { note.textContent = "鉴权失败"; return; }
+    if (status !== 200 || !data) { note.textContent = "任务查询失败"; return; }
+    if (data.status === "queued") { note.textContent = "排队中…"; paint(0); }
+    if (data.status === "running") {
+      note.textContent = "三组专家分析中…"; paint(1);
+      actions.innerHTML = `<button class="ghost-btn" data-cancel>取消任务</button>`;
+      actions.querySelector("[data-cancel]").onclick = async () => {
+        const r = await call(`/jobs/${jobId}/cancel`, { method: "POST" });
+        if (r.status === 200) { note.textContent = "已请求取消…"; }
+        else note.textContent = r.data?.detail || "取消失败";
+      };
+    }
+    if (data.status === "cancelling") { note.textContent = "取消中，等待当前步骤退出…"; paint(1); }
+    if (data.status === "done") {
+      paint(3); note.textContent = "已完成"; actions.innerHTML = "";
+      addAssistant(data.result || "", ["council"], undefined,
+        `<span class="tag ok">done</span><span class="tag gray">${esc(data.run_id || "")}</span>`);
+      state.activeJob = null; setBusy(false); return;
+    }
+    if (data.status === "cancelled") {
+      paint(0); note.textContent = "已取消"; actions.innerHTML = "";
+      state.activeJob = null; setBusy(false); return;
+    }
+    if (data.status === "failed") {
+      note.textContent = "失败：" + (data.error || "未知错误"); actions.innerHTML = "";
+      state.activeJob = null; setBusy(false); return;
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+    if (!document.body.contains(card)) { state.activeJob = null; setBusy(false); return; }
+  }
+}
+
+function submit() {
+  const input = $("input");
+  let text = input.value.trim();
+  if (!text) return;
+  if (state.pending) {
+    text = state.pending + "\n用户补充：" + text;
+    state.pending = null;
+    document.querySelectorAll(".clarify").forEach((node) => node.closest(".msg")?.remove());
+  }
+  input.value = ""; input.style.height = "auto";
+  setBusy(true);
+  if (state.mode === "council") sendCouncil(text);
+  else sendAsk(text);
+}
+$("send").onclick = () => {
+  if (state.activeJob) {
+    call(`/jobs/${state.activeJob}/cancel`, { method: "POST" }).then(() => toast("已请求取消"));
+    return;
+  }
+  if (state.busy) return;
+  submit();
+};
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+});
+$("input").addEventListener("input", () => {
+  const el = $("input"); el.style.height = "auto"; el.style.height = Math.min(180, el.scrollHeight) + "px";
+});
+
+$("modeSwitch").onclick = (e) => {
+  const btn = e.target.closest("button[data-mode]"); if (!btn) return;
+  state.mode = btn.dataset.mode;
+  document.querySelectorAll("#modeSwitch button").forEach((b) => b.classList.toggle("active", b === btn));
+  $("modeHint").textContent = state.mode === "council" ? "多角色会商 · 约 21 秒，异步任务" : "单 Agent · 约 6 秒";
+};
+
+const EXAMPLES = [
+  "最新一期 ONI 是多少？",
+  "现在算不算厄尔尼诺？",
+  "最近 SOI 怎么样？",
+  "未来三个月 ONI 怎么走？",
+  "和 1997 年那次比怎么样？",
+  "各组结论有分歧吗？",
+];
+$("examples").innerHTML = EXAMPLES.map((q) => `<button class="example">${esc(q)}</button>`).join("");
+$("examples").onclick = (e) => {
+  const btn = e.target.closest(".example"); if (!btn) return;
+  $("input").value = btn.textContent; submit();
+};
+
+$("newChat").onclick = () => {
+  state.sessionId = newSessionId();
+  localStorage.setItem("enso.session", state.sessionId);
+  $("sessionId").value = state.sessionId;
+  $("thread").innerHTML = `<div class="empty" id="empty"><h1>新对话</h1><p>输入问题开始。</p><div class="examples" id="examples2"></div></div>`;
+  $("examples2").innerHTML = EXAMPLES.map((q) => `<button class="example">${esc(q)}</button>`).join("");
+  $("examples2").onclick = (e) => { const b = e.target.closest(".example"); if (b) { $("input").value = b.textContent; submit(); } };
+  $("threadTitle").textContent = "新对话";
+  renderSessions();
+};
+$("clearThread").onclick = () => {
+  state.messages[state.sessionId] = [];
+  $("thread").innerHTML = "";
+  toast("当前会话已清空");
+};
+
+function saveSessions() {
+  const list = state.messages[state.sessionId] || [];
+  const title = list.find((m) => m.role === "user")?.content?.slice(0, 24) || "新对话";
+  state.sessions = state.sessions.filter((s) => s.id !== state.sessionId);
+  state.sessions.unshift({ id: state.sessionId, title, at: Date.now() });
+  state.sessions = state.sessions.slice(0, 12);
+  localStorage.setItem("enso.sessions", JSON.stringify(state.sessions));
+  renderSessions();
+}
+function renderSessions() {
+  $("sessions").innerHTML = state.sessions.map((s) =>
+    `<button class="session-item ${s.id === state.sessionId ? "active" : ""}" data-id="${esc(s.id)}">
+      <span class="session-dot"></span><span>${esc(s.title || "新对话")}</span>
+    </button>`).join("") || `<div style="color:#6f6c63;font-size:12px;padding:6px 8px">还没有会话</div>`;
+  document.querySelectorAll(".session-item").forEach((el) => {
+    el.onclick = () => switchSession(el.dataset.id);
+  });
+}
+function switchSession(id) {
+  state.sessionId = id; localStorage.setItem("enso.session", id);
+  $("sessionId").value = id;
+  $("thread").innerHTML = "";
+  const list = state.messages[id] || [];
+  if (!list.length) {
+    $("thread").innerHTML = `<div class="empty" id="empty"><h1>继续这个会话</h1><p>历史消息不跨刷新保存；发送后服务端会按 session_id 接续上下文。</p></div>`;
+  } else {
+    list.forEach((m) => {
+      if (m.role === "user") addMessage("user", "<p>" + esc(m.content).replace(/\n/g, "<br>") + "</p>");
+      else addMessage("assistant", renderMarkdown(m.content));
+    });
+  }
+  $("threadTitle").textContent = state.sessions.find((s) => s.id === id)?.title || "会话";
+  renderSessions();
+}
+// 首次加载历史会话；消息正文只保存在当前页面内存
+renderSessions();
+
+$("settingsBtn").onclick = () => $("settingsModal").classList.add("open");
+$("closeSettings").onclick = () => $("settingsModal").classList.remove("open");
+$("saveSettings").onclick = () => {
+  state.apiKey = $("apiKey").value.trim();
+  state.sessionId = $("sessionId").value.trim() || state.sessionId;
+  localStorage.setItem("enso.key", state.apiKey);
+  localStorage.setItem("enso.session", state.sessionId);
+  $("settingsModal").classList.remove("open");
+  toast("设置已保存");
+  checkHealth();
+};
+
+$("metricsBtn").onclick = async () => {
+  $("metricsModal").classList.add("open");
+  await loadMetrics();
+};
+$("closeMetrics").onclick = () => $("metricsModal").classList.remove("open");
+$("refreshMetrics").onclick = loadMetrics;
+async function loadMetrics() {
+  $("metricGrid").innerHTML = `<div class="metric"><b>…</b><span>加载中</span></div>`;
+  const { status, data } = await call("/metrics?limit=100");
+  if (status === 401) { $("metricGrid").innerHTML = `<div class="error">鉴权失败，请先在设置里填写 API Key。</div>`; return; }
+  if (status !== 200 || !data) { $("metricGrid").innerHTML = `<div class="error">指标接口不可用</div>`; return; }
+  if (!data.count) { $("metricGrid").innerHTML = `<div class="metric"><b>0</b><span>还没有运行记录</span></div>`; return; }
+  $("metricsSub").textContent = `最近 ${data.count} 次运行`;
+  const cells = [
+    ["P50", data.latency_p50_ms + " ms"], ["P95", data.latency_p95_ms + " ms"],
+    ["成功率", Math.round((data.success_rate || 0) * 100) + "%"], ["平均模型调用", data.model_calls_avg],
+    ["平均工具调用", data.tool_calls_avg], ["平均 token", data.tokens_avg],
+    ["护栏触发率", Math.round((data.guardrail_rate || 0) * 100) + "%"], ["引用率", Math.round((data.citation_rate || 0) * 100) + "%"],
+  ];
+  $("metricGrid").innerHTML = cells.map(([label, value]) => `<div class="metric"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join("");
+}
+
+async function checkHealth() {
+  const { status, data } = await call("/health");
+  const dot = $("healthDot");
+  if (status === 200) {
+    dot.className = "status-dot ok";
+    const jobs = data.jobs || {};
+    const pending = (jobs.queued || 0) + (jobs.running || 0);
+    $("healthText").textContent = pending ? `服务正常 · ${pending} 个任务在跑` : "服务正常";
+  } else {
+    dot.className = "status-dot bad";
+    $("healthText").textContent = "服务不可用";
+  }
+}
+checkHealth();
+setInterval(checkHealth, 20000);
+</script>
+</body>
+</html>
