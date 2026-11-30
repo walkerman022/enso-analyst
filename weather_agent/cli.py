@@ -31,6 +31,13 @@ _DATA_WORDS = ("多少", "是多少", "最近", "现在", "当前", "历史", "�
                "趋势", "画", "对比", "峰值", "最强", "几季", "哪一年", "怎么样")
 
 
+def merge_clarification(pending: str, answer: str) -> str:
+    """把未决问题与用户的澄清合并，作为下一轮的真实问题。"""
+    if not pending:
+        return answer
+    return f"{pending}\n用户补充：{answer}"
+
+
 def _needs_data(question: str) -> bool:
     return any(word in (question or "") for word in _DATA_WORDS)
 
@@ -172,21 +179,27 @@ def main(argv: list[str] | None = None) -> int:
         return decision.convene
 
     warned_session = False
+    pending_question = ""
 
     def answer_with_route(query: str) -> str:
-        nonlocal warned_session
-        parsed = intent_mod.classify(query)
+        nonlocal warned_session, pending_question
+        effective_question = merge_clarification(pending_question, query)
+        pending_question = ""
+        parsed = intent_mod.classify(effective_question)
         if parsed.ambiguous and parsed.clarify:
+            pending_question = effective_question
             return "需要确认：" + parsed.clarify
+        tags = intent_mod.effective_tags(parsed)
         if not use_council(query):
             agent = ensure_agent()
-            names = None if args.no_tool_gate else allowed_tools(query, parsed.required)
+            names = None if args.no_tool_gate else allowed_tools(query, tags)
             if args.debug:
-                print(f"[intent] required={parsed.required} source={parsed.source}", file=sys.stderr)
+                print(f"[intent] required={parsed.required} effective={tags} "
+                      f"confidence={parsed.confidence} source={parsed.source}", file=sys.stderr)
                 if names:
                     print(f"[tool-gate] {len(names)} 个工具：{names}", file=sys.stderr)
-            return _answer(agent, query, history, args.session, tool_names=names,
-                           tags=parsed.required)
+            return _answer(agent, effective_question, history, args.session, tool_names=names,
+                           tags=tags)
         from weather_agent.council import format_minutes, run_council
         if args.session and not warned_session:
             print("[提示] 会商是独立一轮，不接续 --session 的历史；本轮不使用会话上下文。",

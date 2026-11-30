@@ -618,6 +618,16 @@ def case_tool_router() -> None:
     check("标签映射到工具", "predict_enso" in intent_mod.tools_for(["forecast"]))
     check("标签映射到来源", intent_mod.sources_for(["soi"]) == [("SOI（大气侧）", "SOI")])
     check("词表仅作降级", intent_mod.keyword_fallback("最近 SOI").required == ["soi"])
+    check("置信度被解析", (intent_mod.parse_intent(
+        '{"required":["soi"],"confidence":0.9}') or intent_mod.Intent()).confidence == 0.9)
+    check("无工具标签可检出", intent_mod.uncovered(["forecast"], ["fetch_soi"]) == ["forecast"])
+    from weather_agent.cli import merge_clarification
+    merged = merge_clarification("现在怎么样", "大气侧 SOI")
+    check("澄清能与原问题合并", "现在怎么样" in merged and "大气侧 SOI" in merged, merged)
+    low = intent_mod.Intent(required=["soi"], confidence=0.3, source="model")
+    high = intent_mod.Intent(required=["soi"], confidence=0.9, source="model")
+    check("低置信度不硬拦", intent_mod.effective_tags(low) == [])
+    check("高置信度保留标签", intent_mod.effective_tags(high) == ["soi"])
 
 
 def case_metrics() -> None:

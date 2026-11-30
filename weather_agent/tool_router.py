@@ -39,7 +39,10 @@ def allowed_tools(question: str, tags: list[str] | None = None) -> list[str] | N
         if not tags:
             return None
         from weather_agent.intent import tools_for
-        return sorted(BASE | ALWAYS | set(tools_for(tags)))
+        tools = set(tools_for(tags))
+        if not tools:
+            return None
+        return sorted(BASE | ALWAYS | tools)
     text = (question or "").lower()
     matched: set[str] = set()
     for keywords, tools in RULES:

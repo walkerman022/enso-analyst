@@ -68,7 +68,7 @@ def check_call(tool: str, question: str, tags: list[str] | None = None) -> str |
         if not tags:
             return None
         allowed = set(tools_for(tags))
-        if tool in allowed:
+        if not allowed or tool in allowed:
             return None
         if tool not in PROVIDES:
             return None

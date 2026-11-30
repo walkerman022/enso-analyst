@@ -87,10 +87,14 @@ SYSTEM = """你是 ENSO 分析系统的意图解析器。你的任务不是回�
 4. 如果问题含糊到无法判断用户要海洋还是大气（例如"现在怎么样"），
    返回 ambiguous=true，并在 clarify 里写一句追问，required 留空。
 5. 闲聊、自我介绍、感谢：required 留空，ambiguous=false。
-6. 不要解释，不要输出 Markdown，只输出 JSON。
+6. 如果问题明显在要数据，但无法确定属于哪类证据（例如"现在怎么样""这个数据怎么看"），
+   也返回 ambiguous=true，并在 clarify 里问清是海洋侧、大气侧还是分区。
+7. 不要解释，不要输出 Markdown，只输出 JSON。
 
 输出格式：
-{"required": [], "ambiguous": false, "clarify": "", "reason": "..."}"""
+{"required": [], "ambiguous": false, "clarify": "", "reason": "", "confidence": 0.0}
+
+confidence 表示你对 required 判定的把握，0 到 1；required 为空时填 0。"""
 
 _TAG_RE = re.compile(r"^[a-z_]+$")
 _CACHE: dict[str, "Intent"] = {}
@@ -102,6 +106,7 @@ class Intent:
     ambiguous: bool = False
     clarify: str = ""
     reason: str = ""
+    confidence: float = 0.0
     source: str = "model"   # model / fallback / cache
 
     def labels(self) -> list[str]:
@@ -125,9 +130,14 @@ def parse_intent(text: str) -> Intent | None:
     tags = [str(tag).strip().lower() for tag in required if _TAG_RE.match(str(tag).strip().lower())]
     tags = [tag for tag in dict.fromkeys(tags) if tag in EVIDENCE]
     ambiguous = bool(payload.get("ambiguous"))
+    try:
+        confidence = float(payload.get("confidence") or 0.0)
+    except (TypeError, ValueError):
+        confidence = 0.0
     return Intent(required=tags, ambiguous=ambiguous,
                   clarify=str(payload.get("clarify") or "").strip(),
-                  reason=str(payload.get("reason") or "").strip())
+                  reason=str(payload.get("reason") or "").strip(),
+                  confidence=max(0.0, min(1.0, confidence)))
 
 
 def keyword_fallback(question: str) -> Intent:
@@ -137,7 +147,7 @@ def keyword_fallback(question: str) -> Intent:
     for tag, meta in EVIDENCE.items():
         if any(word.lower() in text for word in (tag, meta["label"].split("（")[0])):
             hits.append(tag)
-    return Intent(required=hits, source="fallback")
+    return Intent(required=hits, confidence=0.5, source="fallback")
 
 
 def _cache_key(question: str) -> str:
@@ -152,7 +162,8 @@ def classify(question: str, *, use_cache: bool = True) -> Intent:
     if use_cache and key in _CACHE:
         cached = _CACHE[key]
         return Intent(required=list(cached.required), ambiguous=cached.ambiguous,
-                      clarify=cached.clarify, reason=cached.reason, source="cache")
+                      clarify=cached.clarify, reason=cached.reason,
+                      confidence=cached.confidence, source="cache")
 
     try:
         credentials = load_credentials()
@@ -173,6 +184,19 @@ def classify(question: str, *, use_cache: bool = True) -> Intent:
     if use_cache:
         _CACHE[key] = intent
     return intent
+
+
+def effective_tags(intent: "Intent", threshold: float = 0.6) -> list[str]:
+    """低置信度不硬拦：宁可退回基线，也不要把正确调用误判成错工具。"""
+    if intent.source != "model":
+        return list(intent.required)
+    return list(intent.required) if intent.confidence >= threshold else []
+
+
+def uncovered(tags: list[str], available: list[str]) -> list[str]:
+    """返回没有任何可用工具的标签，用于 fail-open，避免把问题卡死。"""
+    return [tag for tag in tags if tag in EVIDENCE
+            and not (set(EVIDENCE[tag]["tools"]) & set(available))]
 
 
 def tools_for(tags: list[str]) -> list[str]:
