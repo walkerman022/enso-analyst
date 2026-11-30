@@ -568,6 +568,15 @@ def case_tool_router() -> None:
     check("绘图问题给绘图工具", "plot_enso_trend" in plot, str(plot))
     check("无法判断时不限制", allowed_tools("你好") is None)
 
+    from weather_agent import tool_guard
+    check("预测问题预取预测工具", tool_guard.required_tools("未来三个月怎么走") == ["predict_enso"])
+    check("SOI 问题预取 SOI 工具", tool_guard.required_tools("最近 SOI 怎么样") == ["fetch_soi"])
+    check("模糊问题不预取", tool_guard.required_tools("现在算不算厄尔尼诺") == [])
+    fake = {"predict_enso": {"issued_from": "2026-02", "forecast": [{"period": "2026-03", "value": 1.058}]}}
+    check("预取数值缺失可检测", tool_guard.missing("未来", "没有数据", fake)
+          and not tool_guard.missing("未来", "预测 2026-03 为 1.06", fake))
+    check("兜底包含预测数值", "1.058" in tool_guard.fallback(fake))
+
 
 def case_metrics() -> None:
     """运行度量：写入、增量计算、聚合指标。用临时库。"""

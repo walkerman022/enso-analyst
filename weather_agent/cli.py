@@ -23,6 +23,7 @@ from weather_agent import evidence, metrics
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.router import should_convene
 from weather_agent.tool_router import allowed_tools
+from weather_agent import tool_guard
 
 
 def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | None = None,
@@ -30,13 +31,29 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
     # 用了 session_id 就交给框架从会话记录里投影历史，不要再手动维护 history
     before = metrics.snapshot(agent)
     started = time.perf_counter()
+    # 意图明确的问题：程序先取数，再让模型基于数据回答，避免"没调对工具"
+    required = tool_guard.required_tools(query)
+    prefetched = tool_guard.prefetch(agent, required) if required else {}
+    block = tool_guard.context_block(prefetched)
+    effective_query = f"{query}\n\n{block}" if block else query
+
     runtime_tools = None
     if tool_names:
         runtime_tools = [agent.loaded_tools[name] for name in tool_names if name in agent.loaded_tools]
-    reply = agent.run(query, tools=runtime_tools,
+    reply = agent.run(effective_query, tools=runtime_tools,
                       history=None if session_id else history, session_id=session_id)
-    latency_ms = int((time.perf_counter() - started) * 1000)
     text = reply if isinstance(reply, str) else str(reply)
+    if prefetched and tool_guard.missing(query, text, prefetched):
+        retry_query = (f"{query}\n\n{block}\n\n"
+                       "上一轮没有使用预取数据。本轮必须引用其中的具体数值，不要另行取数。")
+        retry = agent.run(retry_query, tools=runtime_tools,
+                          history=None if session_id else history, session_id=session_id)
+        retry_text = retry if isinstance(retry, str) else str(retry)
+        if not tool_guard.missing(query, retry_text, prefetched):
+            text = retry_text
+        else:
+            text = text + "\n\n" + tool_guard.fallback(prefetched)
+    latency_ms = int((time.perf_counter() - started) * 1000)
     history.append({"role": "user", "content": query})
     history.append({"role": "assistant", "content": text})
 
