@@ -186,16 +186,17 @@ def main(argv: list[str] | None = None) -> int:
         effective_question = merge_clarification(pending_question, query)
         pending_question = ""
         parsed = intent_mod.classify(effective_question)
+        tags = intent_mod.effective_tags(parsed)
+        if args.debug:
+            print(f"[intent] required={parsed.required} effective={tags} "
+                  f"confidence={parsed.confidence} source={parsed.source}", file=sys.stderr)
         if parsed.ambiguous and parsed.clarify:
             pending_question = effective_question
             return "需要确认：" + parsed.clarify
-        tags = intent_mod.effective_tags(parsed)
         if not use_council(query):
             agent = ensure_agent()
             names = None if args.no_tool_gate else allowed_tools(query, tags)
             if args.debug:
-                print(f"[intent] required={parsed.required} effective={tags} "
-                      f"confidence={parsed.confidence} source={parsed.source}", file=sys.stderr)
                 if names:
                     print(f"[tool-gate] {len(names)} 个工具：{names}", file=sys.stderr)
             return _answer(agent, effective_question, history, args.session, tool_names=names,

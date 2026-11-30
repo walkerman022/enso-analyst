@@ -1,0 +1,127 @@
+{
+  "passed": 9,
+  "total": 9,
+  "results": [
+    {
+      "id": "latest_oni",
+      "ok": true,
+      "tags": [
+        "oni"
+      ],
+      "expected_tags": [
+        "oni"
+      ],
+      "missing": [],
+      "wrong_tool_in_answer": false,
+      "elapsed_s": 5.8,
+      "answer_head": "**最新 ONI 为 2.46°C**，对应 2026 年 8–10 月（ASO）窗口。\n\n- 这是 Niño3.4 区 3 个月滑动平均距平，并非某个月的单月值\n- 上一季（2026 年 7–9 月，JAS）为 2.16°C，本季上升了 0.30°C\n- 同期 Niño3.4 区绝对海温为 29.23°C\n- 数据源"
+    },
+    {
+      "id": "soi_alias",
+      "ok": true,
+      "tags": [
+        "soi"
+      ],
+      "expected_tags": [
+        "soi"
+      ],
+      "missing": [],
+      "wrong_tool_in_answer": false,
+      "elapsed_s": 6.1,
+      "answer_head": "**结论：SOI 持续处于负位相，即大气侧也表现为厄尔尼诺型特征；这已是连续第 7 个月为负。**\n\n数据依据（逐月 SOI）：\n- 2026-04：−0.6\n- 2026-05：−0.9\n- 2026-06：−1.4\n- 2026-07：−2.4（近一年来负值最深）\n- 2026-08：−1.1\n- 2026-09："
+    },
+    {
+      "id": "air_sea",
+      "ok": true,
+      "tags": [
+        "soi",
+        "oni"
+      ],
+      "expected_tags": [
+        "soi",
+        "oni"
+      ],
+      "missing": [],
+      "wrong_tool_in_answer": false,
+      "elapsed_s": 21.4,
+      "answer_head": "# ENSO 会商纪要\n\n**问题**：海洋和大气信号一致吗？\n\n**运行 ID**：council-20261130170651678809-efe6e318（会话事件按此前缀可查）\n\n## 首席结论\n\n## 结论\n\n海洋与大气信号**方向一致，但耦合的“完全建立”只能判为部分成立**。海洋侧 El Niño 明确且"
+    },
+    {
+      "id": "judge",
+      "ok": true,
+      "tags": [
+        "oni"
+      ],
+      "expected_tags": [
+        "oni"
+      ],
+      "missing": [],
+      "wrong_tool_in_answer": false,
+      "elapsed_s": 7.0,
+      "answer_head": "**算，目前已经达到厄尔尼诺判定标准。**\n\n- 状态判定：El Niño，已连续 5 个重叠季节 ONI ≥ +0.5°C（NOAA 五季判据），判定窗口为 AMJ 2026 至 ASO 2026。\n- 最新 ONI：**+2.46°C**（ASO 2026，即截至 2026 年 7–9 月），Niño3.4 区绝对"
+    },
+    {
+      "id": "history",
+      "ok": true,
+      "tags": [
+        "history"
+      ],
+      "expected_tags": [
+        "history"
+      ],
+      "missing": [],
+      "wrong_tool_in_answer": false,
+      "elapsed_s": 6.2,
+      "answer_head": "**结论：1997 年那次 El Niño 的 ONI 峰值为 2.37°C，出现在 1997 年 11 月至 1998 年 1 月这一三个月窗口，对应 N-D-J 季节，即窗口中间月为 1997 年 12 月。**\n\n同期次高值：OND 1997 为 2.34°C，SON 1997 为 2.24°C。\n\n- 指标：O"
+    },
+    {
+      "id": "plot",
+      "ok": true,
+      "tags": [
+        "oni",
+        "plot"
+      ],
+      "expected_tags": [
+        "plot"
+      ],
+      "missing": [],
+      "wrong_tool_in_answer": false,
+      "elapsed_s": 9.9,
+      "answer_head": "趋势图已生成：\n\n**文件路径**：`D:\\AgentRoom\\LightAgent-0.11.1\\LightAgent-0.11.1\\weather_agent\\output\\oni_trend_20261130.png`\n\n需要说明一点：我按“20 年”请求了 80 个季节，但工具实际绘出的区间是 **JFM 20"
+    },
+    {
+      "id": "definition",
+      "ok": true,
+      "tags": [
+        "definition"
+      ],
+      "expected_tags": [
+        "definition"
+      ],
+      "missing": [],
+      "wrong_tool_in_answer": false,
+      "elapsed_s": 9.2,
+      "answer_head": "**厄尔尼诺（El Niño）** 指的是热带中东太平洋海表温度持续异常偏暖的 ENSO 暖位相事件。\n\n**怎么判定**\n- 主用指标是 ONI：Niño3.4 区（5°S–5°N，170°W–120°W）海表温度距平的三个月滑动平均，气候基准期取 1991–2020 年 [kb:def-oni]；季节标签（DJF、"
+    },
+    {
+      "id": "ambiguous",
+      "ok": true,
+      "tags": [],
+      "expected_tags": [],
+      "missing": [],
+      "wrong_tool_in_answer": false,
+      "elapsed_s": 3.7,
+      "answer_head": "需要确认：您想了解哪方面？大气侧的 SOI、海洋侧的 ONI，还是 Niño 分区情况？"
+    },
+    {
+      "id": "chat",
+      "ok": true,
+      "tags": [],
+      "expected_tags": [],
+      "missing": [],
+      "wrong_tool_in_answer": false,
+      "elapsed_s": 3.6,
+      "answer_head": "你好！我是 ENSO 业务化监测与可信分析平台的助手。\n\n我可以帮你：\n- 查最新 ONI 数值与官方判定状态（El Niño / La Niña / 中性）\n- 判断东部型 / 中部型，比较四个 Niño 分区距平\n- 查历史事件峰值、找历史相似事件的后续演变\n- 用大气侧 SOI 交叉验证，或做未来几个月的 ENS"
+    }
+  ]
+}
