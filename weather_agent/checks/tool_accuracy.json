@@ -2,9 +2,9 @@
   "total": 20,
   "correct": 20,
   "accuracy": 1.0,
-  "model_calls_avg": 2.05,
-  "tool_calls_avg": 1.4,
-  "tokens_avg": 6858.1,
+  "model_calls_avg": 2.1,
+  "tool_calls_avg": 1.5,
+  "tokens_avg": 8198.7,
   "details": [
     {
       "question": "最近一期 ONI 是多少？",
@@ -14,8 +14,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6169,
-      "answer_head": "**最近一期 ONI 为 2.46°C**，对应 **2026 年 8–10 月（ASO）** 的三个月滑动平均，Niño3.4 区绝对海温 29.23°C。\n"
+      "tokens": 7265,
+      "answer_head": "最新一期 ONI 为 **+2.46°C**，对应截至 2026 年 8—10 月（ASO）的三个月滑动平均窗口，Niño3.4 区绝对海温为 29.23°C。"
     },
     {
       "question": "现在算不算厄尔尼诺？",
@@ -25,8 +25,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 2,
-      "tokens": 6606,
-      "answer_head": "**算，目前已处于厄尔尼诺状态**（依据 NOAA CPC 官方的五季判据）。\n\n**数据依据**\n- 最新 ONI 为 **+2.46°C**，对应 **20"
+      "tokens": 7596,
+      "answer_head": "**算，已经达到厄尔尼诺标准。**\n\n- 按 NOAA 五季判据（连续 5 个重叠的 3 个月季节 ONI ≥ +0.5°C），当前已判定为 **El Niño"
     },
     {
       "question": "1997 年厄尔尼诺的峰值是多少？",
@@ -36,8 +36,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6437,
-      "answer_head": "**1997 年厄尔尼诺事件的 ONI 峰值为 +2.37°C**，出现在 1997 年 11 月至 1998 年 1 月（NDJ 1997/98）这一窗口，即"
+      "tokens": 7467,
+      "answer_head": "**1997 年厄尔尼诺峰值为 ONI +2.37°C，出现在 1997 年 11 月至 1998 年 1 月的三个月窗口（NDJ，窗口中间月份为 1997 年"
     },
     {
       "question": "最近 12 个季节的 ONI 序列给我看看",
@@ -47,8 +47,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6890,
-      "answer_head": "**最近 12 个季节 ONI 序列（Niño3.4 区 3 个月滑动平均距平）**\n\n| 季节窗口 | ONI (°C) |\n|---|---|\n| 2025"
+      "tokens": 7910,
+      "answer_head": "**最近 12 个季节 ONI（Niño3.4 三个月滑动平均距平，单位 °C）**\n\n| 季节窗口 | ONI |\n|---|---|\n| 2025 年 9-"
     },
     {
       "question": "现在东部型还是中部型？",
@@ -57,9 +57,9 @@
       "args_ok": true,
       "ok": true,
       "model_calls": 2,
-      "tool_calls": 2,
-      "tokens": 6524,
-      "answer_head": "**结论：最新可用的分型结果为东部型（EP），但该结果对应 2026 年 6 月，而 ONI 已更新到 8-10 月窗口，两者相差约 4 个月，因此不能等同于当"
+      "tool_calls": 3,
+      "tokens": 8234,
+      "answer_head": "**结论：属于东部型（EP）。** 但需要说明，分型数据比最新 ONI 滞后 3 个月。\n\n**数据依据：**\n- 分型基于 **2026 年 6 月**：Ni"
     },
     {
       "question": "Niño 四个分区最新的距平分别是多少？",
@@ -69,8 +69,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6445,
-      "answer_head": "**最新月份是 2026 年 6 月**（基准：1991–2020），四个分区的海温距平如下：\n\n| 分区 | 距平 |\n|---|---|\n| Niño1+2"
+      "tokens": 7510,
+      "answer_head": "**最新分区距平（2026 年 6 月，1991-2020 基准）**\n\n| 分区 | 距平 |\n|---|---|\n| Niño1+2 | +2.82 °C "
     },
     {
       "question": "历史上最强的三次厄尔尼诺是哪几次？",
@@ -80,19 +80,19 @@
       "ok": true,
       "model_calls": 3,
       "tool_calls": 2,
-      "tokens": 10368,
-      "answer_head": "**历史上最强的三次厄尔尼诺事件（按 ONI 峰值排序）：**\n\n| 排名 | 事件时段 | 持续季数 | 峰值 ONI | 峰值所在季节 |\n|---|---"
+      "tokens": 12127,
+      "answer_head": "按 NOAA CPC 的 ONI 序列，1950 年以来最强的三次暖事件（El Niño）如下：\n\n| 排名 | 事件时段 | 持续季数 | 峰值 ONI | "
     },
     {
       "question": "强厄尔尼诺在峰值之后一般怎么演变？",
       "expected": "analog_evolution",
-      "actual": "describe_enso_state",
+      "actual": "list_enso_history",
       "args_ok": true,
       "ok": true,
-      "model_calls": 2,
+      "model_calls": 3,
       "tool_calls": 4,
-      "tokens": 8887,
-      "answer_head": "**结论（历史规律，基于 5 个已完成的强厄尔尼诺事件）**\n\n强厄尔尼诺在峰值后约 6 个季节（约 18 个月）内基本回落到中性附近，随后多数转为拉尼娜；衰减"
+      "tokens": 14207,
+      "answer_head": "## 结论\n\n历史上三次最强厄尔尼诺事件的事件后演变路径高度一致：**峰值过后衰减很快，约半年回到中性附近，9 个月左右转负并进入拉尼娜**。\n\n## 数据依据"
     },
     {
       "question": "最新一期 SOI 是多少？",
@@ -102,8 +102,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6269,
-      "answer_head": "**结论：最新一期 SOI 为 −1.1（2026 年 10 月，NOAA CPC，2026-11-03 更新），属于偏 El Niño 一侧的大气信号。**\n"
+      "tokens": 7330,
+      "answer_head": "**最新 SOI 为 −1.1（2026 年 10 月，NOAA CPC 标准化 SOI，2026-11-03 更新）。**\n\n- 最近三个月：2026-08 "
     },
     {
       "question": "画一下最近 20 年的 ONI 趋势图",
@@ -113,8 +113,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6245,
-      "answer_head": "图已生成（最近 80 个季节，即大约 20 年）：\n\n`D:\\AgentRoom\\LightAgent-0.11.1\\LightAgent-0.11.1\\wea"
+      "tokens": 7271,
+      "answer_head": "图已生成：`D:\\AgentRoom\\LightAgent-0.11.1\\LightAgent-0.11.1\\weather_agent\\output\\oni_"
     },
     {
       "question": "画一下最新月份四个分区的距平柱状图",
@@ -124,8 +124,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6220,
-      "answer_head": "图已生成：\n\n**D:\\AgentRoom\\LightAgent-0.11.1\\LightAgent-0.11.1\\weather_agent\\output\\n"
+      "tokens": 7258,
+      "answer_head": "图已生成：\n\n**文件路径**：`D:\\AgentRoom\\LightAgent-0.11.1\\LightAgent-0.11.1\\weather_agent\\"
     },
     {
       "question": "ONI 是怎么定义的？",
@@ -135,8 +135,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6807,
-      "answer_head": "**ONI 定义**\n\nONI（Oceanic Niño Index，海洋尼诺指数）是 **Niño3.4 区（5°S–5°N，170°W–120°W）海表温度"
+      "tokens": 7598,
+      "answer_head": "**ONI 是 Niño3.4 区海表温度距平的三个月滑动平均**，NOAA CPC 用它作为判定 ENSO 状态的主要指标 [kb:def-oni]。\n\n具体"
     },
     {
       "question": "东部型和中部型有什么区别？",
@@ -145,9 +145,9 @@
       "args_ok": true,
       "ok": true,
       "model_calls": 2,
-      "tool_calls": 1,
-      "tokens": 7063,
-      "answer_head": "**核心区别在于暖中心（或冷中心）的位置：东部型在赤道东太平洋，中部型（Modoki）在中太平洋。**\n\n具体判断依据：\n\n- **判据**：如果 Niño3 "
+      "tool_calls": 2,
+      "tokens": 8437,
+      "answer_head": "**核心区别：暖中心位置不同**\n\n- **东部型（EP）**：暖中心偏东太平洋，Niño3 区距平明显大于 Niño4 区 [kb:type-ep-cp]\n-"
     },
     {
       "question": "厄尔尼诺对东亚夏季风有什么影响？",
@@ -157,8 +157,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6920,
-      "answer_head": "**结论（以下为统计倾向，个别年份会相反）：** El Niño 发展年的夏季，东亚夏季风往往偏弱——西太平洋副热带高压偏强偏西，我国长江流域及以南降水容易偏多"
+      "tokens": 7688,
+      "answer_head": "**结论：** 在厄尔尼诺发展年夏季，西太平洋副热带高压往往偏强、偏西，东亚夏季风偏弱；中国长江流域及以南地区的降水易偏多，华北易偏少。这属于统计倾向，个别年份"
     },
     {
       "question": "沃克环流是什么？",
@@ -168,8 +168,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6719,
-      "answer_head": "**结论**：沃克环流是赤道太平洋上空的东西向大气环流，西太平洋一侧空气上升、东太平洋一侧下沉，由东西向海温差异驱动 [kb:mech-walker]。\n\n**"
+      "tokens": 7426,
+      "answer_head": "**沃克环流**是赤道太平洋上空东西向的大气环流：西太平洋暖水区空气上升，东太平洋冷水区空气下沉，由海温东西差异驱动 [kb:mech-walker]。\n\n- "
     },
     {
       "question": "记住：我主要关注东部型厄尔尼诺",
@@ -179,8 +179,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6028,
-      "answer_head": "已记住：你主要关注**东部型厄尔尼诺（EP El Niño）**。以后讨论 ENSO 分型时，我会默认以东部型为重点，并说明分型结论对应的时间。\n\n需要我现在查"
+      "tokens": 7109,
+      "answer_head": "已记住：你主要关注**东部型（EP）厄尔尼诺**。\n\n以后遇到 ENSO 状态或分型问题，我会优先判断暖中心是否偏东太平洋，并调用分型工具给出对应月份结论；如果"
     },
     {
       "question": "我之前让你记住什么了？",
@@ -190,8 +190,8 @@
       "ok": true,
       "model_calls": 2,
       "tool_calls": 1,
-      "tokens": 6056,
-      "answer_head": "你之前让我记住两条偏好：\n\n1. **关注的 ENSO 分型：东部型（eastern Pacific）**——在判断东部型/中部型时优先看东部型角度。\n2. *"
+      "tokens": 7341,
+      "answer_head": "你目前保存了 4 条偏好：\n\n1. **分型关注**：东部型（eastern_pacific）\n2. **回答风格**：简洁\n3. **ENSO 判据**：NO"
     },
     {
       "question": "最近五季 ONI 一直在上升吗？",
@@ -200,9 +200,9 @@
       "args_ok": true,
       "ok": true,
       "model_calls": 2,
-      "tool_calls": 3,
-      "tokens": 7207,
-      "answer_head": "**结论：是，最近五季 ONI 逐季连续上升，且已是 El Niño 状态。**\n\n最近五个重叠季节（三个月窗口）的 ONI 距平：\n\n| 季节窗口 | ONI"
+      "tool_calls": 1,
+      "tokens": 7613,
+      "answer_head": "**结论：是，最近五季 ONI 逐季上升，没有出现回落。**\n\n最近五个季节（按时间顺序）的 ONI 如下：\n\n| 季节窗口 | ONI（°C） |\n|---|"
     },
     {
       "question": "2015 年那次厄尔尼诺峰值多少？",
@@ -211,9 +211,9 @@
       "args_ok": true,
       "ok": true,
       "model_calls": 2,
-      "tool_calls": 1,
-      "tokens": 6485,
-      "answer_head": "**2015 年那一次厄尔尼诺的峰值 ONI 为 +2.59°C，出现在 2015 年 11 月至 2016 年 1 月的三个月窗口**，即 NDJ，季节标签对"
+      "tool_calls": 2,
+      "tokens": 8240,
+      "answer_head": "**2015/16 强厄尔尼诺的峰值 ONI 为 +2.59°C，出现在 2015 年 11 月至 2016 年 1 月（NDJ）这个 3 个月滑动平均窗口。*"
     },
     {
       "question": "拉尼娜的定义是什么？",
@@ -222,9 +222,9 @@
       "args_ok": true,
       "ok": true,
       "model_calls": 2,
-      "tool_calls": 1,
-      "tokens": 6816,
-      "answer_head": "**结论：拉尼娜（La Niña）是 ENSO 的冷位相，按 NOAA 的五季判据，Niño3.4 区海温距平连续五个重叠季节达到或低于 −0.5°C 即记为一"
+      "tool_calls": 2,
+      "tokens": 8347,
+      "answer_head": "**拉尼娜（La Niña）是 ENSO 的冷位相：当 Niño3.4 区的三个月滑动平均海温距平连续五个重叠季节达到或低于 −0.5°C 时判定。** [kb"
     }
   ]
 }
