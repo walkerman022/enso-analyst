@@ -132,8 +132,8 @@ async def request_id(request: Request, call_next):
 
 @app.get("/health")
 async def health() -> dict[str, Any]:
-    return {"status": "ok", "jobs": store.counts(), "ask_pool": ASK_POOL._max_workers,
-            "council_pool": COUNCIL_POOL._max_workers}
+    return {"status": "ok", "jobs": store.counts(),
+            "ask_pool": ASK_POOL._max_workers, "council_workers": COUNCIL_WORKERS}
 
 
 @app.get("/metrics", dependencies=[Depends(security.guard)])
