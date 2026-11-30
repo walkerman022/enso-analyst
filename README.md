@@ -153,6 +153,7 @@ LightAgent/           agent framework (Apache-2.0, see README.zh-CN.md)
 - [实现细节](学习/气象Agent实现细节.md)
 - [源码带读](学习/气象Agent带读.md)
 - [面试复盘与改造方案](学习/面试复盘_六点改造.md)
+- [上下文管理消融实验](学习/上下文管理消融.md)
 
 ## License
 

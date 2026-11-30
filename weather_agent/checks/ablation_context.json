@@ -1,0 +1,358 @@
+{
+  "off": {
+    "turns_completed": 16,
+    "failed": false,
+    "total_tokens": 148098,
+    "total_latency_ms": 51632
+  },
+  "on": {
+    "turns_completed": 16,
+    "failed": false,
+    "total_tokens": 166352,
+    "total_latency_ms": 53764
+  },
+  "questions": [
+    "最新一期 ONI 是多少？",
+    "那现在算不算厄尔尼诺？",
+    "最近几个月的 SOI 怎么样？",
+    "这次厄尔尼诺是东部型还是中部型？",
+    "和 1997 年那次比，强度如何？",
+    "历史上最强的一次暖事件峰值是多少？",
+    "把最近五季的 ONI 序列列一下。",
+    "连续几季超过 0.5 了？",
+    "画一下最近 20 年的 ONI 趋势图。",
+    "未来三个月的 ONI 大概怎么走？",
+    "为什么这次偏强？海气是否一致？",
+    "如果用一句话给值班同事汇报，怎么说？",
+    "现在 Niño3.4 的绝对海温是多少？",
+    "历史上最强的一次拉尼娜是哪次？",
+    "这次事件是从哪一季开始算的？",
+    "SOI 和 ONI 的方向一致吗？"
+  ],
+  "detail": {
+    "off": [
+      {
+        "turn": 1,
+        "question": "最新一期 ONI 是多少？",
+        "failed": false,
+        "latency_ms": 2984,
+        "tokens": 7152,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 248
+      },
+      {
+        "turn": 2,
+        "question": "那现在算不算厄尔尼诺？",
+        "failed": false,
+        "latency_ms": 2277,
+        "tokens": 7631,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 357
+      },
+      {
+        "turn": 3,
+        "question": "最近几个月的 SOI 怎么样？",
+        "failed": false,
+        "latency_ms": 2613,
+        "tokens": 8395,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 490
+      },
+      {
+        "turn": 4,
+        "question": "这次厄尔尼诺是东部型还是中部型？",
+        "failed": false,
+        "latency_ms": 2979,
+        "tokens": 9368,
+        "model_calls": 2,
+        "tool_calls": 2,
+        "chars": 413
+      },
+      {
+        "turn": 5,
+        "question": "和 1997 年那次比，强度如何？",
+        "failed": false,
+        "latency_ms": 4304,
+        "tokens": 10310,
+        "model_calls": 2,
+        "tool_calls": 2,
+        "chars": 868
+      },
+      {
+        "turn": 6,
+        "question": "历史上最强的一次暖事件峰值是多少？",
+        "failed": false,
+        "latency_ms": 4064,
+        "tokens": 11355,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 845
+      },
+      {
+        "turn": 7,
+        "question": "把最近五季的 ONI 序列列一下。",
+        "failed": false,
+        "latency_ms": 2422,
+        "tokens": 11841,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 480
+      },
+      {
+        "turn": 8,
+        "question": "连续几季超过 0.5 了？",
+        "failed": false,
+        "latency_ms": 1213,
+        "tokens": 6086,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 264
+      },
+      {
+        "turn": 9,
+        "question": "画一下最近 20 年的 ONI 趋势图。",
+        "failed": false,
+        "latency_ms": 3585,
+        "tokens": 12691,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 431
+      },
+      {
+        "turn": 10,
+        "question": "未来三个月的 ONI 大概怎么走？",
+        "failed": false,
+        "latency_ms": 3528,
+        "tokens": 6797,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 688
+      },
+      {
+        "turn": 11,
+        "question": "为什么这次偏强？海气是否一致？",
+        "failed": false,
+        "latency_ms": 8127,
+        "tokens": 14916,
+        "model_calls": 2,
+        "tool_calls": 2,
+        "chars": 1068
+      },
+      {
+        "turn": 12,
+        "question": "如果用一句话给值班同事汇报，怎么说？",
+        "failed": false,
+        "latency_ms": 1821,
+        "tokens": 7687,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 307
+      },
+      {
+        "turn": 13,
+        "question": "现在 Niño3.4 的绝对海温是多少？",
+        "failed": false,
+        "latency_ms": 2608,
+        "tokens": 7871,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 249
+      },
+      {
+        "turn": 14,
+        "question": "历史上最强的一次拉尼娜是哪次？",
+        "failed": false,
+        "latency_ms": 4319,
+        "tokens": 8369,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 756
+      },
+      {
+        "turn": 15,
+        "question": "这次事件是从哪一季开始算的？",
+        "failed": false,
+        "latency_ms": 2285,
+        "tokens": 8636,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 355
+      },
+      {
+        "turn": 16,
+        "question": "SOI 和 ONI 的方向一致吗？",
+        "failed": false,
+        "latency_ms": 2503,
+        "tokens": 8993,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 735
+      }
+    ],
+    "on": [
+      {
+        "turn": 1,
+        "question": "最新一期 ONI 是多少？",
+        "failed": false,
+        "latency_ms": 2089,
+        "tokens": 7140,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 244
+      },
+      {
+        "turn": 2,
+        "question": "那现在算不算厄尔尼诺？",
+        "failed": false,
+        "latency_ms": 2054,
+        "tokens": 7570,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 322
+      },
+      {
+        "turn": 3,
+        "question": "最近几个月的 SOI 怎么样？",
+        "failed": false,
+        "latency_ms": 2168,
+        "tokens": 8273,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 499
+      },
+      {
+        "turn": 4,
+        "question": "这次厄尔尼诺是东部型还是中部型？",
+        "failed": false,
+        "latency_ms": 1792,
+        "tokens": 8612,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 356
+      },
+      {
+        "turn": 5,
+        "question": "和 1997 年那次比，强度如何？",
+        "failed": false,
+        "latency_ms": 3502,
+        "tokens": 10120,
+        "model_calls": 2,
+        "tool_calls": 2,
+        "chars": 739
+      },
+      {
+        "turn": 6,
+        "question": "历史上最强的一次暖事件峰值是多少？",
+        "failed": false,
+        "latency_ms": 2923,
+        "tokens": 10778,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 726
+      },
+      {
+        "turn": 7,
+        "question": "把最近五季的 ONI 序列列一下。",
+        "failed": false,
+        "latency_ms": 2389,
+        "tokens": 11243,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 558
+      },
+      {
+        "turn": 8,
+        "question": "连续几季超过 0.5 了？",
+        "failed": false,
+        "latency_ms": 1196,
+        "tokens": 5810,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 311
+      },
+      {
+        "turn": 9,
+        "question": "画一下最近 20 年的 ONI 趋势图。",
+        "failed": false,
+        "latency_ms": 2477,
+        "tokens": 12109,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 390
+      },
+      {
+        "turn": 10,
+        "question": "未来三个月的 ONI 大概怎么走？",
+        "failed": false,
+        "latency_ms": 13772,
+        "tokens": 13225,
+        "model_calls": 2,
+        "tool_calls": 1,
+        "chars": 758
+      },
+      {
+        "turn": 11,
+        "question": "为什么这次偏强？海气是否一致？",
+        "failed": false,
+        "latency_ms": 7499,
+        "tokens": 15621,
+        "model_calls": 2,
+        "tool_calls": 2,
+        "chars": 973
+      },
+      {
+        "turn": 12,
+        "question": "如果用一句话给值班同事汇报，怎么说？",
+        "failed": false,
+        "latency_ms": 1570,
+        "tokens": 7349,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 282
+      },
+      {
+        "turn": 13,
+        "question": "现在 Niño3.4 的绝对海温是多少？",
+        "failed": false,
+        "latency_ms": 1224,
+        "tokens": 7507,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 254
+      },
+      {
+        "turn": 14,
+        "question": "历史上最强的一次拉尼娜是哪次？",
+        "failed": false,
+        "latency_ms": 5405,
+        "tokens": 24366,
+        "model_calls": 3,
+        "tool_calls": 2,
+        "chars": 683
+      },
+      {
+        "turn": 15,
+        "question": "这次事件是从哪一季开始算的？",
+        "failed": false,
+        "latency_ms": 1706,
+        "tokens": 8164,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 337
+      },
+      {
+        "turn": 16,
+        "question": "SOI 和 ONI 的方向一致吗？",
+        "failed": false,
+        "latency_ms": 1998,
+        "tokens": 8465,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "chars": 484
+      }
+    ]
+  }
+}
