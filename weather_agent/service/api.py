@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import os
 import time
 import uuid
@@ -28,16 +29,19 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from weather_agent import intent as intent_mod
-from weather_agent import metrics, pipeline
+from weather_agent import metrics, obs, pipeline
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.council import format_minutes, run_council
 from weather_agent.service import security, store
+from LightAgent.cancellation import CancellationToken
 from weather_agent.tool_router import allowed_tools
 
 ASK_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ask")
 COUNCIL_WORKERS = int(os.environ.get("WEATHER_COUNCIL_WORKERS", "2") or 0)
 ASK_TIMEOUT = 120
 _STOP = threading.Event()
+_TOKENS: dict[str, CancellationToken] = {}
+_TOKEN_LOCK = threading.Lock()
 
 
 class AskBody(BaseModel):
@@ -64,14 +68,26 @@ def _ask_sync(body: AskBody) -> dict[str, Any]:
 
 
 def _council_sync(job_id: str, question: str) -> None:
+    token = CancellationToken(run_id=job_id)
+    with _TOKEN_LOCK:
+        _TOKENS[job_id] = token
     try:
-        result = run_council(question)
-        store.update(job_id, status="done", finished_at=store._now(),
-                     run_id=result.get("run_id"),
-                     result=format_minutes(result))
+        result = run_council(question, cancellation_token=token)
+        if token.cancelled:
+            store.update(job_id, status="cancelled", finished_at=store._now(),
+                         run_id=result.get("run_id"),
+                         result="已取消：" + (token.reason or ""))
+        else:
+            store.update(job_id, status="done", finished_at=store._now(),
+                         run_id=result.get("run_id"),
+                         result=format_minutes(result))
     except Exception as exc:
-        store.update(job_id, status="failed", finished_at=store._now(),
+        status = "cancelled" if token.cancelled else "failed"
+        store.update(job_id, status=status, finished_at=store._now(),
                      error=f"{type(exc).__name__}: {exc}")
+    finally:
+        with _TOKEN_LOCK:
+            _TOKENS.pop(job_id, None)
 
 
 def _worker(name: str) -> None:
@@ -102,10 +118,15 @@ app = FastAPI(title="ENSO 可信分析服务", version="1.0", lifespan=lifespan)
 @app.middleware("http")
 async def request_id(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+    token = obs.set_request_id(request_id)
     started = time.perf_counter()
+    obs.log("request.start", path=request.url.path, method=request.method)
     response = await call_next(request)
+    elapsed = int((time.perf_counter() - started) * 1000)
+    obs.log("request.end", path=request.url.path, status=response.status_code, elapsed_ms=elapsed)
     response.headers["X-Request-ID"] = request_id
-    response.headers["X-Elapsed-MS"] = str(int((time.perf_counter() - started) * 1000))
+    response.headers["X-Elapsed-MS"] = str(elapsed)
+    obs.reset_request_id(token)
     return response
 
 
@@ -124,8 +145,10 @@ async def metrics_summary(limit: int = 100) -> dict[str, Any]:
 async def ask(body: AskBody) -> JSONResponse:
     loop = asyncio.get_running_loop()
     try:
+        context = contextvars.copy_context()
         result = await asyncio.wait_for(
-            loop.run_in_executor(ASK_POOL, _ask_sync, body), timeout=ASK_TIMEOUT)
+            loop.run_in_executor(ASK_POOL, context.run, _ask_sync, body),
+            timeout=ASK_TIMEOUT)
     except asyncio.TimeoutError:
         raise HTTPException(status_code=504, detail="问答超时，请缩小问题范围或稍后重试")
     except Exception as exc:
@@ -152,6 +175,15 @@ async def cancel_job(job_id: str) -> dict[str, Any]:
     row = store.cancel(job_id)
     if not row:
         raise HTTPException(status_code=404, detail="job 不存在")
-    if row.get("cancel_error"):
-        raise HTTPException(status_code=409, detail=row["cancel_error"])
-    return row
+    if row["status"] == "cancelled":
+        return row
+    if row["status"] == "running":
+        with _TOKEN_LOCK:
+            token = _TOKENS.get(job_id)
+        if token is None:
+            raise HTTPException(status_code=409, detail="任务正在收尾，无法取消")
+        token.cancel("用户请求取消")
+        store.update(job_id, status="cancelling")
+        row["status"] = "cancelling"
+        return row
+    raise HTTPException(status_code=409, detail=row.get("cancel_error") or "当前状态不可取消")

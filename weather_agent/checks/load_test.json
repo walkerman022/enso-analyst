@@ -1,0 +1,17 @@
+{
+  "burst": {
+    "requests": 2,
+    "ok": 2,
+    "p50_s": 0.214,
+    "p95_s": 0.205,
+    "max_s": 0.223,
+    "throughput_rps": 8.96
+  },
+  "cancel": {
+    "cancel_code": 200,
+    "cancel_immediate_status": "cancelling",
+    "final_status": "cancelled",
+    "seconds_to_stop": 0.5,
+    "run_id": "council-20261130173654476781-d764db3b"
+  }
+}

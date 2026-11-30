@@ -14,13 +14,17 @@ import os
 import time
 from collections import defaultdict, deque
 
+from weather_agent.service import ratelimit
+
 from fastapi import HTTPException, Request
 
 _WINDOWS: dict[str, deque[float]] = defaultdict(deque)
 
 
 def _identity(request: Request) -> str:
-    return request.headers.get("X-API-Key") or (request.client.host if request.client else "unknown")
+    return (request.headers.get("X-Client-ID")
+            or request.headers.get("X-API-Key")
+            or (request.client.host if request.client else "unknown"))
 
 
 def guard(request: Request) -> None:
@@ -32,11 +36,17 @@ def guard(request: Request) -> None:
     if limit <= 0:
         return
     key = _identity(request)
-    now = time.time()
-    window = _WINDOWS[key]
-    while window and now - window[0] >= 60:
-        window.popleft()
-    if len(window) >= limit:
+    try:
+        allowed = ratelimit.check(key, limit)
+    except Exception:
+        # 数据库不可用时退回进程内计数，不能让限流层把服务打挂
+        now = time.time()
+        window = _WINDOWS[key]
+        while window and now - window[0] >= 60:
+            window.popleft()
+        allowed = len(window) < limit
+        if allowed:
+            window.append(now)
+    if not allowed:
         raise HTTPException(status_code=429, detail="请求过于频繁，请稍后再试",
                             headers={"Retry-After": "60"})
-    window.append(now)

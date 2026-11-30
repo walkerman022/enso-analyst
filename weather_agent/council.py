@@ -126,7 +126,8 @@ CHIEF_TOOL_CALLS = 1
 
 
 def run_expert(spec: ExpertSpec, question: str, *, store: Any = None,
-               run_id: str = "", debug: bool = False) -> dict[str, Any]:
+               run_id: str = "", debug: bool = False,
+               cancellation_token: Any = None) -> dict[str, Any]:
     """跑一个专家角色，返回它的报告和账本条目数。"""
     token = evidence.use_scope(spec.key)
     try:
@@ -143,7 +144,8 @@ def run_expert(spec: ExpertSpec, question: str, *, store: Any = None,
             session_store=store,
         )
         before = metrics.snapshot(agent)
-        text = agent.run(question, session_id=f"{run_id}-{spec.key}" if run_id else None)
+        text = agent.run(question, session_id=f"{run_id}-{spec.key}" if run_id else None,
+                         cancellation_token=cancellation_token)
         after = metrics.snapshot(agent)
         usage = {
             "model_calls": int(after["model_calls"]),
@@ -169,12 +171,14 @@ def run_expert(spec: ExpertSpec, question: str, *, store: Any = None,
     finally:
         evidence.reset_scope(token)
     text = text if isinstance(text, str) else str(text)
+    cancelled = bool(cancellation_token is not None and cancellation_token.cancelled)
     return {
         "key": spec.key,
         "name": spec.name,
-        "report": text,
+        "report": "[LA-CANCELLED] 已取消" if cancelled else text,
         "evidence_count": len(evidence.entries(spec.key)),
-        "failed": False,
+        "failed": cancelled,
+        "error": "cancelled" if cancelled else None,
         "usage": usage,
     }
 
@@ -191,7 +195,8 @@ def _chief_query(question: str, reports: list[dict[str, Any]]) -> str:
     )
 
 
-def run_council(question: str, *, debug: bool = False, verbose: bool = False) -> dict[str, Any]:
+def run_council(question: str, *, debug: bool = False, verbose: bool = False,
+                cancellation_token: Any = None) -> dict[str, Any]:
     """跑一次会商：三组专家 + 首席。"""
     # 每次会商从干净账本开始，避免上一次的数字被当成出处
     evidence.reset(None)
@@ -209,7 +214,13 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False) ->
 
     reports: list[dict[str, Any]] = []
     for spec in EXPERTS:
-        item = run_expert(spec, question, store=store, run_id=run_id, debug=debug)
+        if cancellation_token is not None and cancellation_token.cancelled:
+            reports.append({"key": spec.key, "name": spec.name, "report": "已取消",
+                            "evidence_count": 0, "failed": True,
+                            "error": "cancelled", "usage": {"model_calls": 0, "tool_calls": 0, "tokens": 0}})
+            continue
+        item = run_expert(spec, question, store=store, run_id=run_id, debug=debug,
+                          cancellation_token=cancellation_token)
         reports.append(item)
         if verbose:
             print(f"\n===== {spec.name} =====")
@@ -232,8 +243,12 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False) ->
         session_store=store,
     )
     chief_before = metrics.snapshot(chief)
-    verdict = chief.run(_chief_query(question, reports),
-                        session_id=f"{run_id}-chief" if run_id else None)
+    if cancellation_token is not None and cancellation_token.cancelled:
+        verdict = "[LA-CANCELLED] 会商已取消，未生成首席结论"
+    else:
+        verdict = chief.run(_chief_query(question, reports),
+                            session_id=f"{run_id}-chief" if run_id else None,
+                            cancellation_token=cancellation_token)
     chief_after = metrics.snapshot(chief)
     verdict = verdict if isinstance(verdict, str) else str(verdict)
 

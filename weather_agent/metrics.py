@@ -17,6 +17,8 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import mean
+
+from weather_agent import obs
 from typing import Any
 
 DB_PATH = Path(__file__).resolve().parent / "data" / "metrics.db"
@@ -41,7 +43,8 @@ def _connect() -> sqlite3.Connection:
             citations INTEGER,
             degraded INTEGER,
             success INTEGER,
-            cache_hit INTEGER DEFAULT 0
+            cache_hit INTEGER DEFAULT 0,
+            request_id TEXT
         )
         """
     )
@@ -49,6 +52,9 @@ def _connect() -> sqlite3.Connection:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(runs)").fetchall()}
     if "cache_hit" not in columns:
         connection.execute("ALTER TABLE runs ADD COLUMN cache_hit INTEGER DEFAULT 0")
+        connection.commit()
+    if "request_id" not in columns:
+        connection.execute("ALTER TABLE runs ADD COLUMN request_id TEXT")
         connection.commit()
     return connection
 
@@ -80,6 +86,7 @@ def record(
         degraded: bool = False,
         success: bool = True,
         cache_hit: bool = False,
+        request_id: str | None = None,
         db_path: Path | None = None,
 ) -> None:
     """写一条运行记录。失败不影响主流程。"""
@@ -92,8 +99,9 @@ def record(
             connection.execute(
                 """
                 INSERT INTO runs(ts, mode, question, latency_ms, model_calls, tool_calls,
-                                 tokens, guardrail_issues, citations, degraded, success, cache_hit)
-                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                 tokens, guardrail_issues, citations, degraded, success, cache_hit,
+                                 request_id)
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -108,6 +116,7 @@ def record(
                     int(bool(degraded)),
                     int(bool(success)),
                     int(bool(cache_hit)),
+                    request_id or obs.current_request_id(),
                 ),
             )
     except Exception:

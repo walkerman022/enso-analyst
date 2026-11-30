@@ -652,9 +652,18 @@ def case_tool_router() -> None:
         check("无 key 被拒", client.post("/ask", json={"question": "x"}).status_code == 401)
         check("带 key 可访问", client.get("/jobs/missing", headers={"X-API-Key": "secret"}).status_code == 404)
         os.environ["WEATHER_RATE_LIMIT"] = "1"
-        client.get("/jobs/missing", headers={"X-API-Key": "secret"})
-        limited = client.get("/jobs/missing", headers={"X-API-Key": "secret"})
+        import uuid as _uuid
+        identity = {"X-API-Key": "secret", "X-Client-ID": _uuid.uuid4().hex}
+        client.get("/jobs/missing", headers=identity)
+        limited = client.get("/jobs/missing", headers=identity)
         check("超过限流返回 429", limited.status_code == 429, str(limited.status_code))
+    from LightAgent.cancellation import CancellationToken
+    from weather_agent.council import EXPERTS, run_expert
+    token = CancellationToken()
+    token.cancel("test")
+    cancelled = run_expert(EXPERTS[0], "测试", cancellation_token=token)
+    check("取消令牌让专家直接返回", cancelled["failed"] and cancelled.get("error") == "cancelled",
+          str(cancelled)[:80])
     os.environ.pop("WEATHER_API_KEY", None)
     os.environ.pop("WEATHER_RATE_LIMIT", None)
 
