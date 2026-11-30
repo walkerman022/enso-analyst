@@ -629,6 +629,22 @@ def case_tool_router() -> None:
     check("低置信度不硬拦", intent_mod.effective_tags(low) == [])
     check("高置信度保留标签", intent_mod.effective_tags(high) == ["soi"])
 
+    import tempfile
+    from weather_agent.service import store as job_store
+    with tempfile.TemporaryDirectory() as folder:
+        db = Path(folder) / "jobs.db"
+        job_id = job_store.create("测试问题", db_path=db)
+        check("任务创建可读回", job_store.get(job_id, db_path=db)["status"] == "queued")
+        job_store.update(job_id, db_path=db, status="done", result="纪要")
+        row = job_store.get(job_id, db_path=db)
+        check("任务状态可更新", row["status"] == "done" and row["result"] == "纪要")
+        check("任务计数正确", job_store.counts(db_path=db).get("done") == 1)
+    from fastapi.testclient import TestClient
+    from weather_agent.service.api import app as service_app
+    with TestClient(service_app) as client:
+        health = client.get("/health").json()
+    check("服务健康检查可用", health.get("status") == "ok")
+
 
 def case_metrics() -> None:
     """运行度量：写入、增量计算、聚合指标。用临时库。"""

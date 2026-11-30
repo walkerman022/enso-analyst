@@ -63,6 +63,7 @@ Prompt 里写"只能用工具结果"是约束，不是保证。平台把这件�
 | 调用前语义闸门 | 按工具能力标签拦截“拿错指标”的调用（如问 SOI 却调 ONI），并拦截相同参数重复调用 |
 | 运行时兜底 | 意图明确的问题由程序预取数据并注入；回答后检查**必需证据类型**（如 SOI/预测/分区）是否出现在账本，缺失则纠正一次，仍缺则标注证据缺口 |
 | 长会话压缩 | 按轮裁剪 + 约束感知摘要；用户口径、区域、基准期原样保留 |
+| HTTP 服务 | `/ask` 同步问答、`/council` 异步任务（SQLite 状态 + 轮询）、`/health`、`/metrics` |
 
 17 个业务工具。
 
@@ -87,7 +88,7 @@ Prompt 里写"只能用工具结果"是约束，不是保证。平台把这件�
 
 | 层 | 检查内容 | 规模 | 是否进 CI |
 |---|---|---|---|
-| 代码级 | 证据绑定、压缩、隔离、预算、缓存、预测、路由 | 221 项断言 | 是 |
+| 代码级 | 证据绑定、压缩、隔离、预算、缓存、预测、路由 | 225 项断言 | 是 |
 | 端到端 | 回答正确性（数据 / 知识 / 会商 / 预测） | 16 条 | 否（需 API） |
 | 工具选择 | 期望工具出现在调用序列 | 20 条 + 8 条难样本 | 否 |
 | CLI 链路 | 意图标签、闸门、预取、缺口重试一起测 | 9 条 | 否（需 API） |
@@ -122,6 +123,18 @@ python -m weather_agent.cli --council always "..."        # 强制会商
 python -m weather_agent.cli --session demo "那未来三个月呢？"
 python -m weather_agent.cli --strict "ONI 最新值是多少？"  # 无出处直接拦截
 python -m weather_agent.council "这次和 1997 年比怎么样？"
+```
+
+服务模式：
+
+```bash
+uvicorn weather_agent.service.api:app --port 8011
+curl -s http://127.0.0.1:8011/health
+curl -s -X POST http://127.0.0.1:8011/ask -H "Content-Type: application/json" \
+     -d '{"question":"最新一期 ONI 是多少？"}'
+curl -s -X POST http://127.0.0.1:8011/council -H "Content-Type: application/json" \
+     -d '{"question":"各组结论有分歧吗？"}'      # 返回 job_id
+curl -s http://127.0.0.1:8011/jobs/<job_id>      # 轮询结果
 ```
 
 预测需要 `weather_agent/models.json` 里配置的模型环境（独立解释器，带 PyTorch）；
