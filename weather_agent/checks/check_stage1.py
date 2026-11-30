@@ -587,6 +587,28 @@ def case_tool_router() -> None:
     with_soi = only_oni + [{"source": "SOI/NOAA CPC", "field": "soi", "value": -1.1}]
     check("有 SOI 证据则不缺", missing_evidence("最近 SOI 怎么样", entries=with_soi) == [])
 
+    from weather_agent import tool_semantics
+
+    def fake_oni() -> str:
+        return "oni-data"
+
+    fake_oni.tool_info = {"tool_name": "fetch_oni"}
+    guarded_oni = tool_semantics.guard(fake_oni)
+
+    def fake_soi() -> str:
+        return "soi-data"
+
+    fake_soi.tool_info = {"tool_name": "fetch_soi"}
+    guarded_soi = tool_semantics.guard(fake_soi)
+    with tool_semantics.use_question("最近 SOI 怎么样？"):
+        blocked = guarded_oni()
+        allowed = guarded_soi()
+        guarded_soi(); guarded_soi()
+        looped = guarded_soi()
+    check("问 SOI 时拦掉 ONI 工具", blocked.startswith("[LA-TOOL:WRONG_TOOL]"), blocked[:50])
+    check("问 SOI 时放行 SOI 工具", allowed == "soi-data")
+    check("相同参数重复调用被拦", looped.startswith("[LA-TOOL:LOOP]"), looped[:50])
+
 
 def case_metrics() -> None:
     """运行度量：写入、增量计算、聚合指标。用临时库。"""

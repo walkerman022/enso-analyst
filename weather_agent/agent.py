@@ -20,7 +20,7 @@ from LightAgent import LightAgent
 from LightAgent import BudgetLimits
 from LightAgent.session import ContextBudget, ContextCompactor
 
-from weather_agent import evidence, memory, prompts
+from weather_agent import evidence, tool_semantics, memory, prompts
 from weather_agent.credentials import load_credentials
 from weather_agent.number_check import make_input_guardrail, make_output_guardrail
 from weather_agent.summarizer import make_summarizer
@@ -84,7 +84,7 @@ def build_agent(
     preference_block = memory.preference_block()
     if preference_block:
         base_instructions = f"{base_instructions}\n\n{preference_block}"
-    final_tools = [evidence.records_evidence(exempt=EVIDENCE_EXEMPT)(item)
+    final_tools = [tool_semantics.guard(evidence.records_evidence(exempt=EVIDENCE_EXEMPT)(item))
                    for item in (tools if tools is not None else ALL_TOOLS)]
     return LightAgent(
         name=name or prompts.NAME,

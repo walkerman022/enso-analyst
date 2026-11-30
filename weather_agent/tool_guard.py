@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 REQUIRED = [
@@ -80,12 +81,25 @@ def _key_values(results: dict[str, Any]) -> list[str]:
     return [value for value in dict.fromkeys(values) if value]
 
 
+def _numbers(text: str) -> list[float]:
+    cleaned = (text or "").replace("−", "-").replace("﹣", "-")
+    return [float(item) for item in re.findall(r"-?\d+(?:\.\d+)?", cleaned)]
+
+
 def missing(question: str, answer: str, results: dict[str, Any]) -> bool:
-    """答案里是否缺少预取数据的关键数值。"""
+    """答案里是否缺少预取数据的关键数值（按数值比较，容忍负号与小数位差异）。"""
     values = _key_values(results)
     if not values:
         return False
-    return not any(value in answer or value.lstrip("-") in answer for value in values)
+    numbers = _numbers(answer)
+    for value in values:
+        try:
+            target = float(value)
+        except ValueError:
+            continue
+        if any(abs(item - target) <= 0.011 for item in numbers):
+            return False
+    return True
 
 
 def fallback(results: dict[str, Any]) -> str:

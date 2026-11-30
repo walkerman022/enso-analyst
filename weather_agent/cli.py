@@ -23,7 +23,7 @@ from weather_agent import evidence, metrics
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.router import should_convene
 from weather_agent.tool_router import allowed_tools
-from weather_agent import tool_guard, number_check
+from weather_agent import tool_guard, number_check, tool_semantics
 from weather_agent.evidence_requirements import missing_evidence
 
 
@@ -49,14 +49,16 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
     runtime_tools = None
     if tool_names:
         runtime_tools = [agent.loaded_tools[name] for name in tool_names if name in agent.loaded_tools]
-    reply = agent.run(effective_query, tools=runtime_tools,
-                      history=None if session_id else history, session_id=session_id)
+    with tool_semantics.use_question(query):
+        reply = agent.run(effective_query, tools=runtime_tools,
+                          history=None if session_id else history, session_id=session_id)
     text = reply if isinstance(reply, str) else str(reply)
     def _retry(reason: str) -> str | None:
         retry_query = f"{query}\n\n{block}\n\n{reason}" if block else f"{query}\n\n{reason}"
         try:
-            reply2 = agent.run(retry_query, tools=runtime_tools,
-                               history=None if session_id else history, session_id=session_id)
+            with tool_semantics.use_question(query):
+                reply2 = agent.run(retry_query, tools=runtime_tools,
+                                   history=None if session_id else history, session_id=session_id)
             return reply2 if isinstance(reply2, str) else str(reply2)
         except Exception:
             return None
