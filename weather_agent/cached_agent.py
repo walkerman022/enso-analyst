@@ -56,10 +56,12 @@ class CachedAgent:
             question: str,
             history: list[dict[str, str]] | None = None,
             session_id: str | None = None,
+            tools: list | None = None,
     ) -> str:
         self.last_hit = False
-        if not self.enabled or session_id:
-            return self.agent.run(question, history=history, session_id=session_id)
+        # 带运行时工具子集时不走答案缓存：不同子集对应不同 schema，缓存键会失真
+        if not self.enabled or session_id or tools is not None:
+            return self.agent.run(question, history=history, session_id=session_id, tools=tools)
 
         key = self._key(question, history)
         cached = prompt_cache.get(key)

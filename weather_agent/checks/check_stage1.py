@@ -554,6 +554,21 @@ def case_router() -> None:
     check("归因加评估升级", should_convene("这次为什么这么强，强度和分型怎么定？").convene)
 
 
+def case_tool_router() -> None:
+    """运行时工具闸门：明显单一领域的问题不应看到无关工具。"""
+    from weather_agent.tool_router import allowed_tools
+
+    soi = allowed_tools("最近 SOI 怎么样？") or []
+    check("SOI 问题不给 ONI 工具", "fetch_soi" in soi and "fetch_oni" not in soi, str(soi))
+    future = allowed_tools("未来三个月怎么走？") or []
+    check("预测问题给预测工具", "predict_enso" in future, str(future))
+    history = allowed_tools("和 1997 年那次比呢？") or []
+    check("历史问题给类比工具", "analog_evolution" in history, str(history))
+    plot = allowed_tools("画一下最近 20 年趋势图") or []
+    check("绘图问题给绘图工具", "plot_enso_trend" in plot, str(plot))
+    check("无法判断时不限制", allowed_tools("你好") is None)
+
+
 def case_metrics() -> None:
     """运行度量：写入、增量计算、聚合指标。用临时库。"""
     import tempfile
@@ -1019,7 +1034,7 @@ def main() -> int:
         case_evidence, case_number_check, case_derived, case_offline, case_state_rule, case_budget,
         case_binding, case_regions, case_history, case_plots, case_agent_config,
         case_scope_isolation, case_council_wiring, case_summary, case_summary_chain, case_memory,
-        case_knowledge, case_vector_store, case_metrics, case_prompt_cache, case_router,
+        case_knowledge, case_vector_store, case_metrics, case_prompt_cache, case_router, case_tool_router,
         case_council_degradation, case_ledger_cap, case_input_guardrail, case_prediction,
         case_budget_tools, case_web_search, case_budget_hard_stop, case_evidence_safety_net,
         case_p1_fixes, case_truncation, case_retrieval_metrics, case_faithfulness,

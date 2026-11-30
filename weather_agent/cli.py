@@ -22,13 +22,19 @@ from pathlib import Path
 from weather_agent import evidence, metrics
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.router import should_convene
+from weather_agent.tool_router import allowed_tools
 
 
-def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | None = None) -> str:
+def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | None = None,
+            tool_names: list[str] | None = None) -> str:
     # 用了 session_id 就交给框架从会话记录里投影历史，不要再手动维护 history
     before = metrics.snapshot(agent)
     started = time.perf_counter()
-    reply = agent.run(query, history=None if session_id else history, session_id=session_id)
+    runtime_tools = None
+    if tool_names:
+        runtime_tools = [agent.loaded_tools[name] for name in tool_names if name in agent.loaded_tools]
+    reply = agent.run(query, tools=runtime_tools,
+                      history=None if session_id else history, session_id=session_id)
     latency_ms = int((time.perf_counter() - started) * 1000)
     text = reply if isinstance(reply, str) else str(reply)
     history.append({"role": "user", "content": query})
@@ -64,6 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-cache", action="store_true", help="关闭提示缓存（默认开启，TTL 10 分钟）")
     parser.add_argument("--web", action="store_true", help="开启联网搜索（默认关闭）")
     parser.add_argument("--debug", action="store_true", help="打印框架调试日志")
+    parser.add_argument("--no-tool-gate", action="store_true", help="关闭运行时工具闸门（默认按问题领域限制工具）")
     parser.add_argument("--council", choices=("auto", "always", "never"), default="auto",
                         help="会商策略：auto 按问题升级（默认），always 强制会商，never 只用单 Agent")
     args = parser.parse_args(argv)
@@ -112,7 +119,11 @@ def main(argv: list[str] | None = None) -> int:
     def answer_with_route(query: str) -> str:
         nonlocal warned_session
         if not use_council(query):
-            return _answer(ensure_agent(), query, history, args.session)
+            agent = ensure_agent()
+            names = None if args.no_tool_gate else allowed_tools(query)
+            if args.debug and names:
+                print(f"[tool-gate] {len(names)} 个工具：{names}", file=sys.stderr)
+            return _answer(agent, query, history, args.session, tool_names=names)
         from weather_agent.council import format_minutes, run_council
         if args.session and not warned_session:
             print("[提示] 会商是独立一轮，不接续 --session 的历史；本轮不使用会话上下文。",
