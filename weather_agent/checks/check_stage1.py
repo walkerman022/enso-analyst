@@ -609,6 +609,16 @@ def case_tool_router() -> None:
     check("问 SOI 时放行 SOI 工具", allowed == "soi-data")
     check("相同参数重复调用被拦", looped.startswith("[LA-TOOL:LOOP]"), looped[:50])
 
+    from weather_agent import intent as intent_mod
+    parsed = intent_mod.parse_intent('{"required":["soi","oni"],"ambiguous":false}')
+    check("意图解析接受合法标签", parsed is not None and parsed.required == ["soi", "oni"])
+    bad = intent_mod.parse_intent('{"required":["soi","不存在"]}')
+    check("意图解析过滤未知标签", bad is not None and bad.required == ["soi"])
+    check("意图解析拒绝非 JSON", intent_mod.parse_intent("看情况") is None)
+    check("标签映射到工具", "predict_enso" in intent_mod.tools_for(["forecast"]))
+    check("标签映射到来源", intent_mod.sources_for(["soi"]) == [("SOI（大气侧）", "SOI")])
+    check("词表仅作降级", intent_mod.keyword_fallback("最近 SOI").required == ["soi"])
+
 
 def case_metrics() -> None:
     """运行度量：写入、增量计算、聚合指标。用临时库。"""

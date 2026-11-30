@@ -23,7 +23,7 @@ from weather_agent import evidence, metrics
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.router import should_convene
 from weather_agent.tool_router import allowed_tools
-from weather_agent import tool_guard, number_check, tool_semantics
+from weather_agent import tool_guard, number_check, tool_semantics, intent as intent_mod
 from weather_agent.evidence_requirements import missing_evidence
 
 
@@ -36,12 +36,12 @@ def _needs_data(question: str) -> bool:
 
 
 def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | None = None,
-            tool_names: list[str] | None = None) -> str:
+            tool_names: list[str] | None = None, tags: list[str] | None = None) -> str:
     # 用了 session_id 就交给框架从会话记录里投影历史，不要再手动维护 history
     before = metrics.snapshot(agent)
     started = time.perf_counter()
     # 意图明确的问题：程序先取数，再让模型基于数据回答，避免"没调对工具"
-    required = tool_guard.required_tools(query)
+    required = tool_guard.required_tools(query, tags)
     prefetched = tool_guard.prefetch(agent, required) if required else {}
     block = tool_guard.context_block(prefetched)
     effective_query = f"{query}\n\n{block}" if block else query
@@ -49,14 +49,14 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
     runtime_tools = None
     if tool_names:
         runtime_tools = [agent.loaded_tools[name] for name in tool_names if name in agent.loaded_tools]
-    with tool_semantics.use_question(query):
+    with tool_semantics.use_question(query, tags):
         reply = agent.run(effective_query, tools=runtime_tools,
                           history=None if session_id else history, session_id=session_id)
     text = reply if isinstance(reply, str) else str(reply)
     def _retry(reason: str) -> str | None:
         retry_query = f"{query}\n\n{block}\n\n{reason}" if block else f"{query}\n\n{reason}"
         try:
-            with tool_semantics.use_question(query):
+            with tool_semantics.use_question(query, tags):
                 reply2 = agent.run(retry_query, tools=runtime_tools,
                                    history=None if session_id else history, session_id=session_id)
             return reply2 if isinstance(reply2, str) else str(reply2)
@@ -74,10 +74,11 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
         after_tools = metrics.snapshot(agent)["tool_calls"]
         tools_used = after_tools - before["tool_calls"]
         checked = number_check.verify(text, scope="default")
-        gaps = missing_evidence(query)
-        if tools_used <= 0 or gaps or not checked.ok:
+        gaps = missing_evidence(query, tags=tags)
+        no_tool = tools_used <= 0 and not prefetched
+        if no_tool or gaps or not checked.ok:
             parts = []
-            if tools_used <= 0:
+            if no_tool:
                 parts.append("没有调用任何数据工具")
             if gaps:
                 parts.append("缺少必需证据：" + "、".join(gaps))
@@ -89,7 +90,7 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
             if retry_text:
                 text = retry_text
                 # 纠正后仍缺证据，就在回答里明确标出，不假装完整
-                still = missing_evidence(query)
+                still = missing_evidence(query, tags=tags)
                 if still:
                     text += "\n\n【证据缺口】本轮缺少：" + "、".join(still) + "。"
     latency_ms = int((time.perf_counter() - started) * 1000)
@@ -174,12 +175,18 @@ def main(argv: list[str] | None = None) -> int:
 
     def answer_with_route(query: str) -> str:
         nonlocal warned_session
+        parsed = intent_mod.classify(query)
+        if parsed.ambiguous and parsed.clarify:
+            return "需要确认：" + parsed.clarify
         if not use_council(query):
             agent = ensure_agent()
-            names = None if args.no_tool_gate else allowed_tools(query)
-            if args.debug and names:
-                print(f"[tool-gate] {len(names)} 个工具：{names}", file=sys.stderr)
-            return _answer(agent, query, history, args.session, tool_names=names)
+            names = None if args.no_tool_gate else allowed_tools(query, parsed.required)
+            if args.debug:
+                print(f"[intent] required={parsed.required} source={parsed.source}", file=sys.stderr)
+                if names:
+                    print(f"[tool-gate] {len(names)} 个工具：{names}", file=sys.stderr)
+            return _answer(agent, query, history, args.session, tool_names=names,
+                           tags=parsed.required)
         from weather_agent.council import format_minutes, run_council
         if args.session and not warned_session:
             print("[提示] 会商是独立一轮，不接续 --session 的历史；本轮不使用会话上下文。",

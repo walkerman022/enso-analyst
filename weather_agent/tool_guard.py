@@ -28,7 +28,11 @@ REQUIRED = [
 ]
 
 
-def required_tools(question: str) -> list[str]:
+def required_tools(question: str, tags: list[str] | None = None) -> list[str]:
+    if tags is not None:
+        from weather_agent.intent import tools_for
+        return [name for name in tools_for(tags)
+                if name in ("predict_enso", "fetch_soi", "fetch_nino_regions")]
     text = (question or "").lower()
     names: list[str] = []
     for keywords, name in REQUIRED:

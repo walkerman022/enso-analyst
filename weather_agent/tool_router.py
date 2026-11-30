@@ -33,8 +33,13 @@ RULES: list[tuple[tuple[str, ...], set[str]]] = [
 BASE = {"recall_preferences"}
 
 
-def allowed_tools(question: str) -> list[str] | None:
-    """返回本轮允许的工具名；None 表示不限制。"""
+def allowed_tools(question: str, tags: list[str] | None = None) -> list[str] | None:
+    """返回本轮允许的工具名；None 表示不限制。tags 优先（语义判定）。"""
+    if tags is not None:
+        if not tags:
+            return None
+        from weather_agent.intent import tools_for
+        return sorted(BASE | ALWAYS | set(tools_for(tags)))
     text = (question or "").lower()
     matched: set[str] = set()
     for keywords, tools in RULES:

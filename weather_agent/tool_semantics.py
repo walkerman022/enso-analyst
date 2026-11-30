@@ -17,6 +17,7 @@ from functools import wraps
 from typing import Any, Callable
 
 _QUESTION: ContextVar[str] = ContextVar("current_question", default="")
+_TAGS: ContextVar[list] = ContextVar("required_tags", default=[])
 _CALLS: ContextVar[dict] = ContextVar("tool_calls_in_turn", default={})
 
 PROVIDES: dict[str, set[str]] = {
@@ -58,10 +59,23 @@ def required(question: str) -> tuple[set[str], str]:
     return needed, "；".join(hints)
 
 
-def check_call(tool: str, question: str) -> str | None:
+def check_call(tool: str, question: str, tags: list[str] | None = None) -> str | None:
     """返回纠正消息；None 表示允许执行。"""
     if not question or tool in AUX:
         return None
+    if tags is not None:
+        from weather_agent.intent import EVIDENCE, tools_for
+        if not tags:
+            return None
+        allowed = set(tools_for(tags))
+        if tool in allowed:
+            return None
+        if tool not in PROVIDES:
+            return None
+        needed = set(tags)
+        hint = "、".join(EVIDENCE[tag]["label"] for tag in tags if tag in EVIDENCE)
+        return (f"[LA-TOOL:WRONG_TOOL] 当前问题需要 {hint} 证据，"
+                f"{tool} 不提供。请改用：{hint} 对应的工具。")
     needed, hint = required(question)
     if not needed:
         return None
@@ -73,13 +87,15 @@ def check_call(tool: str, question: str) -> str | None:
 
 
 @contextmanager
-def use_question(question: str):
+def use_question(question: str, tags: list[str] | None = None):
     token = _QUESTION.set(question or "")
+    tags_token = _TAGS.set(list(tags or []))
     calls_token = _CALLS.set({})
     try:
         yield
     finally:
         _CALLS.reset(calls_token)
+        _TAGS.reset(tags_token)
         _QUESTION.reset(token)
 
 
@@ -90,7 +106,7 @@ def guard(func: Callable) -> Callable:
     @wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         question = _QUESTION.get()
-        error = check_call(name, question)
+        error = check_call(name, question, _TAGS.get() or None)
         if error:
             return error
         key = f"{name}:{args}:{sorted(kwargs.items())}"

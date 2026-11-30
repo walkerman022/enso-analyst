@@ -27,10 +27,18 @@ REQUIREMENTS: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
 
 
 def missing_evidence(question: str, scope: str = "default",
-                     entries: Iterable[dict] | None = None) -> list[str]:
-    text = (question or "").lower()
+                     entries: Iterable[dict] | None = None,
+                     tags: list[str] | None = None) -> list[str]:
     rows = list(entries if entries is not None else evidence.entries(scope))
     sources = [str(item.get("source", "")) for item in rows]
+    if tags is not None:
+        from weather_agent.intent import sources_for
+        missing: list[str] = []
+        for label, needle in sources_for(tags):
+            if not any(needle.lower() in source.lower() for source in sources):
+                missing.append(label)
+        return missing
+    text = (question or "").lower()
     missing: list[str] = []
     for keywords, needles, label in REQUIREMENTS:
         if not any(keyword in text for keyword in keywords):
