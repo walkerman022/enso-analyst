@@ -629,6 +629,12 @@ def case_tool_router() -> None:
     check("低置信度不硬拦", intent_mod.effective_tags(low) == [])
     check("高置信度保留标签", intent_mod.effective_tags(high) == ["soi"])
 
+    from weather_agent import web_search
+    with web_search.use_web(True):
+        check("按请求开启联网", web_search.enabled())
+    with web_search.use_web(False):
+        check("按请求关闭联网", not web_search.enabled())
+
     import os
     import tempfile
     from weather_agent.service import store as job_store

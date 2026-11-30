@@ -30,7 +30,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from weather_agent import intent as intent_mod
-from weather_agent import metrics, obs, pipeline
+from weather_agent import metrics, obs, pipeline, web_search
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.council import format_minutes, run_council
 from weather_agent.service import security, store
@@ -48,10 +48,12 @@ _TOKEN_LOCK = threading.Lock()
 class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     session_id: str | None = None
+    web: bool = False
 
 
 class CouncilBody(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+    web: bool = False
 
 
 def _ask_sync(body: AskBody) -> dict[str, Any]:
@@ -62,18 +64,20 @@ def _ask_sync(body: AskBody) -> dict[str, Any]:
     tags = intent_mod.effective_tags(parsed)
     agent = build_cached_agent()
     names = allowed_tools(body.question, tags)
-    text = pipeline.answer(agent, body.question, [], session_id=body.session_id,
-                           tool_names=names, tags=tags)
+    with web_search.use_web(body.web):
+        text = pipeline.answer(agent, body.question, [], session_id=body.session_id,
+                               tool_names=names, tags=tags)
     return {"status": "ok", "answer": text, "intent": tags,
-            "confidence": parsed.confidence}
+            "confidence": parsed.confidence, "web": body.web}
 
 
-def _council_sync(job_id: str, question: str) -> None:
+def _council_sync(job_id: str, question: str, job: dict | None = None) -> None:
     token = CancellationToken(run_id=job_id)
     with _TOKEN_LOCK:
         _TOKENS[job_id] = token
     try:
-        result = run_council(question, cancellation_token=token)
+        with web_search.use_web(bool(job.get("web"))):
+            result = run_council(question, cancellation_token=token)
         if token.cancelled:
             store.update(job_id, status="cancelled", finished_at=store._now(),
                          run_id=result.get("run_id"),
@@ -98,7 +102,7 @@ def _worker(name: str) -> None:
         if not job:
             _STOP.wait(0.5)
             continue
-        _council_sync(job["id"], job["question"])
+        _council_sync(job["id"], job["question"], job)
 
 
 @asynccontextmanager
@@ -165,7 +169,7 @@ async def ask(body: AskBody) -> JSONResponse:
 
 @app.post("/council", status_code=202, dependencies=[Depends(security.guard)])
 async def council(body: CouncilBody) -> dict[str, Any]:
-    job_id = store.create(body.question)
+    job_id = store.create(body.question, web=body.web)
     return {"job_id": job_id, "status": "queued", "poll": f"/jobs/{job_id}"}
 
 

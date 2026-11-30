@@ -23,7 +23,7 @@ from weather_agent import evidence, metrics
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.router import should_convene
 from weather_agent.tool_router import allowed_tools
-from weather_agent import tool_guard, number_check, tool_semantics, intent as intent_mod
+from weather_agent import tool_guard, number_check, tool_semantics, intent as intent_mod, web_search
 from weather_agent.evidence_requirements import missing_evidence
 
 
@@ -51,7 +51,9 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
     required = tool_guard.required_tools(query, tags)
     prefetched = tool_guard.prefetch(agent, required) if required else {}
     block = tool_guard.context_block(prefetched)
-    effective_query = f"{query}\n\n{block}" if block else query
+    web_hint = ("\n\n【本轮已开启联网检索】本地知识库没有结果时，必须调用 search_knowledge；"
+                "它会返回网页结果，引用时标明来源链接。") if web_search.enabled() else ""
+    effective_query = (f"{query}\n\n{block}" if block else query) + web_hint
 
     runtime_tools = None
     if tool_names:
@@ -62,6 +64,8 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
     text = reply if isinstance(reply, str) else str(reply)
     def _retry(reason: str) -> str | None:
         retry_query = f"{query}\n\n{block}\n\n{reason}" if block else f"{query}\n\n{reason}"
+        if web_hint:
+            retry_query += web_hint
         try:
             with tool_semantics.use_question(query, tags):
                 reply2 = agent.run(retry_query, tools=runtime_tools,

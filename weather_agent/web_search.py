@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import html as html_lib
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 import re
 import urllib.parse
 import urllib.request
@@ -47,7 +49,23 @@ class WebSearchError(RuntimeError):
     """联网搜索不可用（关闭、网络、解析失败）。"""
 
 
+_WEB_OVERRIDE: ContextVar[bool | None] = ContextVar("web_override", default=None)
+
+
+@contextmanager
+def use_web(value: bool):
+    """按请求覆盖联网开关，避免并发请求互相污染环境变量。"""
+    token = _WEB_OVERRIDE.set(bool(value))
+    try:
+        yield
+    finally:
+        _WEB_OVERRIDE.reset(token)
+
+
 def enabled() -> bool:
+    override = _WEB_OVERRIDE.get()
+    if override is not None:
+        return override
     return str(os.getenv("WEB_SEARCH_ENABLED", "")).strip().lower() in ("1", "true", "on", "yes")
 
 

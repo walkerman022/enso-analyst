@@ -89,8 +89,12 @@ def _web_fallback(query: str, reason: str | None = None) -> dict[str, Any] | str
     """
     if not web.enabled():
         return NO_HIT_GUIDANCE if reason is None else f"{NO_HIT_GUIDANCE}（{reason}）"
+    # 检索词补 ENSO 语境：只搜 "SOI 新闻" 会命中歌曲/词条噪音
+    contextual = query.replace("SOI", "南方涛动指数").replace("ONI", "ONI 海洋尼诺指数")
+    if not any(word in contextual for word in ("ENSO", "厄尔尼诺", "拉尼娜", "南方涛动")):
+        contextual += " ENSO 厄尔尼诺"
     try:
-        payload = web.search(query, top_k=5)
+        payload = web.search(contextual, top_k=5)
     except web.WebSearchError as exc:
         return f"{NO_HIT_GUIDANCE}（联网检索也失败：{exc}）"
 
@@ -125,8 +129,13 @@ def search_knowledge(query: str, top_k: int = 4) -> dict[str, Any]:
 
         limit = max(1, min(int(top_k), 6))
         matches, mode = _hybrid(query, limit)
+        # 明确要新闻/报道时，联网结果优先于本地背景卡片；
+        # 否则"联网"开关打开也几乎不生效（本地总能命中几条定义）
+        news_markers = ("新闻", "报道", "媒体", "消息", "舆论", "网页")
+        if web.enabled() and any(marker in query for marker in news_markers):
+            return _web_fallback(query)
         if not matches:
-            # 本地优先：只有本地确实没有，才走联网
+            # 本地确实没有，才走联网
             return _web_fallback(query)
 
         # 登记引用：回答里的 [kb:id] 必须在这里出现过

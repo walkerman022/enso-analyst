@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     run_id TEXT,
     result TEXT,
     error TEXT,
-    worker TEXT
+    worker TEXT,
+    web INTEGER DEFAULT 0
 )
 """
 
@@ -43,15 +44,18 @@ def _connect(db_path: Path | None = None) -> sqlite3.Connection:
     if "worker" not in columns:
         connection.execute("ALTER TABLE jobs ADD COLUMN worker TEXT")
         connection.commit()
+    if "web" not in columns:
+        connection.execute("ALTER TABLE jobs ADD COLUMN web INTEGER DEFAULT 0")
+        connection.commit()
     return connection
 
 
-def create(question: str, db_path: Path | None = None) -> str:
+def create(question: str, db_path: Path | None = None, web: bool = False) -> str:
     job_id = uuid.uuid4().hex[:12]
     with closing(_connect(db_path)) as connection, connection:
         connection.execute(
-            "INSERT INTO jobs(id, question, status, created_at) VALUES(?, ?, 'queued', ?)",
-            (job_id, question, _now()),
+            "INSERT INTO jobs(id, question, status, created_at, web) VALUES(?, ?, 'queued', ?, ?)",
+            (job_id, question, _now(), int(bool(web))),
         )
     return job_id
 
