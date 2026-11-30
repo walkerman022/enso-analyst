@@ -12,25 +12,87 @@
 
 from __future__ import annotations
 
+import atexit
 import json
+import os
+import queue
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
 from weather_agent.prediction.registry import PredictionError, get_model, resolve_window
 
 
-def run_prediction(
-        model_id: str | None = None,
-        issued_month: str | None = None,
-        *,
-        timeout: int = 300,
-        cpu: bool = True,
-) -> dict[str, Any]:
-    model = get_model(model_id)
-    config = model["config"]
-    window = resolve_window(model["model_id"], issued_month)
+_WORKERS: dict[tuple[str, str], "_Worker"] = {}
+_WORKER_LOCK = threading.Lock()
 
+
+class _Worker:
+    """常驻推理进程的句柄；失败即销毁，由调用方回退到单次子进程。"""
+
+    def __init__(self, python: str, repo: str) -> None:
+        script = str(Path(__file__).resolve().parent / "worker.py")
+        self.lock = threading.Lock()
+        self.process = subprocess.Popen(
+            [python, "-u", script],
+            cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1,
+        )
+
+    def alive(self) -> bool:
+        return self.process.poll() is None
+
+    def request(self, payload: dict[str, Any], timeout: int) -> dict[str, Any]:
+        with self.lock:
+            return self._request(payload, timeout)
+
+    def _request(self, payload: dict[str, Any], timeout: int) -> dict[str, Any]:
+        assert self.process.stdin and self.process.stdout
+        self.process.stdin.write(json.dumps(payload) + "\n")
+        self.process.stdin.flush()
+        result: queue.Queue[str] = queue.Queue()
+
+        def read_line() -> None:
+            line = self.process.stdout.readline()
+            result.put(line)
+
+        threading.Thread(target=read_line, daemon=True).start()
+        try:
+            line = result.get(timeout=timeout)
+        except queue.Empty as exc:
+            self.close()
+            raise TimeoutError(f"常驻推理超时（>{timeout}s）") from exc
+        if not line:
+            self.close()
+            raise RuntimeError("常驻推理进程提前退出")
+        data = json.loads(line)
+        if "error" in data:
+            raise RuntimeError(data["error"])
+        return data
+
+    def close(self) -> None:
+        try:
+            self.process.terminate()
+        except Exception:
+            pass
+
+
+atexit.register(lambda: [worker.close() for worker in _WORKERS.values()])
+
+
+def _get_worker(python: str, repo: str) -> _Worker:
+    key = (python, repo)
+    with _WORKER_LOCK:
+        worker = _WORKERS.get(key)
+        if worker is None or not worker.alive():
+            worker = _Worker(python, repo)
+            _WORKERS[key] = worker
+        return worker
+
+
+def _run_once(model: dict[str, Any], window: dict[str, Any], timeout: int, cpu: bool) -> dict[str, Any]:
+    config = model["config"]
     command = [
         config["python"],
         "infer_once.py",
@@ -64,6 +126,38 @@ def run_prediction(
         raise PredictionError("推理失败：" + " | ".join(tail) if tail else "推理失败")
 
     payload = _parse_json(completed.stdout)
+    return payload
+
+
+def run_prediction(
+        model_id: str | None = None,
+        issued_month: str | None = None,
+        *,
+        timeout: int = 300,
+        cpu: bool = True,
+        use_worker: bool | None = None,
+) -> dict[str, Any]:
+    model = get_model(model_id)
+    config = model["config"]
+    window = resolve_window(model["model_id"], issued_month)
+    if use_worker is None:
+        use_worker = os.environ.get("WEATHER_PREDICT_WORKER", "1") != "0"
+
+    payload: dict[str, Any] | None = None
+    if use_worker:
+        try:
+            worker = _get_worker(config["python"], config["repo"])
+            payload = worker.request({
+                "ckpt": model["checkpoint"], "nc": config["dataset"],
+                "start_idx": window["start_idx"], "frames": window["frames"],
+                "lead": int(model["lead"]), "cpu": cpu,
+            }, timeout)
+        except Exception:
+            payload = None
+
+    if payload is None:
+        payload = _run_once(model, window, timeout, cpu)
+
     payload["model_id"] = model["model_id"]
     payload["model_note"] = model.get("note", "")
     payload["input_window"] = window["input_window"]

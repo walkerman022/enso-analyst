@@ -1,0 +1,13 @@
+{
+  "one_shot_s": [
+    7.61,
+    7.46
+  ],
+  "worker_first_s": 6.99,
+  "worker_repeat_s": [
+    0.38,
+    0.38,
+    0.39
+  ],
+  "speedup_repeat": 19.7
+}
