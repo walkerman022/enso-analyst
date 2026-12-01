@@ -92,9 +92,12 @@ SYSTEM = """你是 ENSO 分析系统的意图解析器。你的任务不是回�
 7. 不要解释，不要输出 Markdown，只输出 JSON。
 
 输出格式：
-{"required": [], "ambiguous": false, "clarify": "", "reason": "", "confidence": 0.0}
+{"required": [], "ambiguous": false, "clarify": "", "reason": "", "confidence": 0.0,
+ "scores": {"soi": 0.0, "oni": 0.0}}
 
-confidence 表示你对 required 判定的把握，0 到 1；required 为空时填 0。"""
+confidence 表示你对 required 判定的把握，0 到 1；required 为空时填 0。
+scores 只填你实际考虑过的标签，0 到 1；required 里的标签分数应最高。
+如果两个标签分数接近、你无法确定，ambiguous 填 true，不要硬选。"""
 
 _TAG_RE = re.compile(r"^[a-z_]+$")
 _CACHE: dict[str, "Intent"] = {}
@@ -107,6 +110,9 @@ class Intent:
     clarify: str = ""
     reason: str = ""
     confidence: float = 0.0
+    scores: dict[str, float] = field(default_factory=dict)
+    margin: float = 0.0
+    conflict: bool = False
     source: str = "model"   # model / fallback / cache
 
     def labels(self) -> list[str]:
@@ -134,10 +140,22 @@ def parse_intent(text: str) -> Intent | None:
         confidence = float(payload.get("confidence") or 0.0)
     except (TypeError, ValueError):
         confidence = 0.0
+    raw_scores = payload.get("scores") or {}
+    scores: dict[str, float] = {}
+    if isinstance(raw_scores, dict):
+        for tag, value in raw_scores.items():
+            key = str(tag).strip().lower()
+            if key not in EVIDENCE:
+                continue
+            try:
+                scores[key] = max(0.0, min(1.0, float(value)))
+            except (TypeError, ValueError):
+                continue
     return Intent(required=tags, ambiguous=ambiguous,
                   clarify=str(payload.get("clarify") or "").strip(),
                   reason=str(payload.get("reason") or "").strip(),
-                  confidence=max(0.0, min(1.0, confidence)))
+                  confidence=max(0.0, min(1.0, confidence)),
+                  scores=scores, margin=_margin(tags, scores))
 
 
 def keyword_fallback(question: str) -> Intent:
@@ -148,6 +166,48 @@ def keyword_fallback(question: str) -> Intent:
         if any(word.lower() in text for word in (tag, meta["label"].split("（")[0])):
             hits.append(tag)
     return Intent(required=hits, confidence=0.5, source="fallback")
+
+
+def _margin(required: list[str], scores: dict[str, float]) -> float:
+    """主标签与最强未选标签的分数差；多标签取最小值。"""
+    if not required or not scores:
+        return 0.0
+    chosen = [scores.get(tag, 0.0) for tag in required]
+    others = [value for tag, value in scores.items() if tag not in required]
+    if not others:
+        return min(chosen)
+    return min(chosen) - max(others)
+
+
+def keyword_prior(question: str) -> set[str]:
+    """高精度先验：只抓明确指标词，用来发现模型的明显矛盾。"""
+    text = (question or "").lower()
+    prior: set[str] = set()
+    rules = {
+        "soi": ("soi", "南方涛动", "涛动指数"),
+        "oni": ("oni", "nino3.4", "niño3.4", "海温距平"),
+        "regions": ("nino1", "nino2", "nino3", "nino4", "分区"),
+        "forecast": ("预测", "预报", "未来三个月", "起报"),
+        "history": ("1997", "2015", "历史峰值", "最强"),
+    }
+    for tag, words in rules.items():
+        if any(word in text for word in words):
+            prior.add(tag)
+    return prior
+
+
+def postprocess(result: Intent, question: str) -> Intent:
+    """冲突检测：明显关键词与标签完全不一致时，不硬拦，交给追问。"""
+    prior = keyword_prior(question)
+    if prior and result.required and not (prior & set(result.required)):
+        result.conflict = True
+        result.confidence = min(result.confidence, 0.4)
+        result.ambiguous = True
+        prior_labels = [EVIDENCE[tag]["label"] for tag in sorted(prior) if tag in EVIDENCE]
+        result_labels = [EVIDENCE[tag]["label"] for tag in result.required if tag in EVIDENCE]
+        result.clarify = (f"你提到 {'、'.join(prior_labels)}，但我的理解是 "
+                          f"{'、'.join(result_labels)}。请确认你要看哪个指标？")
+    return result
 
 
 def _cache_key(question: str) -> str:
@@ -163,7 +223,8 @@ def classify(question: str, *, use_cache: bool = True) -> Intent:
         cached = _CACHE[key]
         return Intent(required=list(cached.required), ambiguous=cached.ambiguous,
                       clarify=cached.clarify, reason=cached.reason,
-                      confidence=cached.confidence, source="cache")
+                      confidence=cached.confidence, scores=dict(cached.scores),
+                      margin=cached.margin, conflict=cached.conflict, source="cache")
 
     try:
         credentials = load_credentials()
@@ -180,7 +241,7 @@ def classify(question: str, *, use_cache: bool = True) -> Intent:
     except Exception:
         parsed = None
 
-    intent = parsed or keyword_fallback(question)
+    intent = postprocess(parsed or keyword_fallback(question), question)
     if use_cache:
         _CACHE[key] = intent
     return intent
@@ -190,6 +251,8 @@ def effective_tags(intent: "Intent", threshold: float = 0.6) -> list[str]:
     """低置信度不硬拦：宁可退回基线，也不要把正确调用误判成错工具。"""
     if intent.source != "model":
         return list(intent.required)
+    if intent.conflict or (intent.scores and intent.margin < 0.08):
+        return []
     return list(intent.required) if intent.confidence >= threshold else []
 
 

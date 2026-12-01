@@ -624,6 +624,16 @@ def case_tool_router() -> None:
     from weather_agent.cli import merge_clarification
     merged = merge_clarification("现在怎么样", "大气侧 SOI")
     check("澄清能与原问题合并", "现在怎么样" in merged and "大气侧 SOI" in merged, merged)
+    scored = intent_mod.parse_intent(
+        '{"required":["soi"],"confidence":0.9,"scores":{"soi":0.9,"oni":0.85}}')
+    check("候选分数差可计算", scored is not None and abs(scored.margin - 0.05) < 1e-6,
+          str(scored.margin if scored else None))
+    conflict = intent_mod.postprocess(
+        intent_mod.Intent(required=["oni"], confidence=0.9, scores={"oni": 0.9}), "最近 SOI 怎么样")
+    check("关键词冲突触发追问", conflict.conflict and conflict.ambiguous and "SOI" in conflict.clarify)
+    check("冲突时不硬拦", intent_mod.effective_tags(conflict) == [])
+    check("高精度先验识别指标", intent_mod.keyword_prior("最近 SOI 怎么样") == {"soi"})
+
     low = intent_mod.Intent(required=["soi"], confidence=0.3, source="model")
     high = intent_mod.Intent(required=["soi"], confidence=0.9, source="model")
     check("低置信度不硬拦", intent_mod.effective_tags(low) == [])
