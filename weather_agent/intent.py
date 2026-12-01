@@ -116,6 +116,7 @@ class Intent:
     spans: dict[str, str] = field(default_factory=dict)
     margin: float = 0.0
     coverage: float = 0.0
+    missing: list[str] = field(default_factory=list)
     conflict: bool = False
     source: str = "model"   # model / fallback / cache
 
@@ -279,6 +280,19 @@ def postprocess(result: Intent, question: str) -> Intent:
 
     prior = keyword_prior(question) & _INDICATOR_TAGS
     required = set(result.required) & _INDICATOR_TAGS
+
+    # 3) 漏选检测：问题明确提到两个指标，模型只覆盖一个，且漏掉的标签分数不低。
+    # 排除 definition / plot：这两类本来就不需要把指标都列成 required。
+    if required and not ({"definition", "plot"} & set(result.required)):
+        missing = [tag for tag in sorted(prior - required)
+                   if result.scores.get(tag, 0.0) >= 0.6]
+        if missing:
+            result.missing = missing
+            result.ambiguous = True
+            if not result.clarify:
+                labels = [EVIDENCE[tag]["label"] for tag in missing if tag in EVIDENCE]
+                result.clarify = (f"你的问题里还提到 {'、'.join(labels)}，"
+                                  f"是否需要一起看？如果不需要，请说明只看当前指标。")
     if prior and required and not (prior & required):
         # 不改模型原始 confidence：它不是校准概率，篡改反而让日志失真。
         result.conflict = True
@@ -311,7 +325,8 @@ def classify(question: str, *, use_cache: bool = True) -> Intent:
                       clarify=cached.clarify, reason=cached.reason,
                       confidence=cached.confidence, scores=dict(cached.scores),
                       spans=dict(cached.spans), margin=cached.margin,
-                      coverage=cached.coverage, conflict=cached.conflict, source="cache")
+                      coverage=cached.coverage, missing=list(cached.missing),
+                      conflict=cached.conflict, source="cache")
 
     try:
         credentials = load_credentials()
@@ -338,7 +353,7 @@ def effective_tags(intent: "Intent", threshold: float = 0.6) -> list[str]:
     """低置信度不硬拦：宁可退回基线，也不要把正确调用误判成错工具。"""
     if intent.source != "model":
         return list(intent.required)
-    if intent.conflict:
+    if intent.conflict or intent.missing:
         return []
     if intent.scores and len(intent.required) == 1 and intent.margin < 0.08:
         return []

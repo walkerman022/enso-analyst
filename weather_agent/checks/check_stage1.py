@@ -658,6 +658,19 @@ def case_tool_router() -> None:
         scores={"soi": 0.95, "oni": 0.90, "regions": 0.64},
     ), "SOI、ONI 和分区怎么样？")
     check("低分标签被相对阈值剔除", cut.required == ["soi", "oni"], str(cut.required))
+    incomplete = intent_mod.postprocess(intent_mod.Intent(
+        required=["soi"], confidence=0.9,
+        scores={"soi": 0.95, "oni": 0.90},
+        spans={"soi": "SOI"},
+    ), "SOI 和 ONI 一致吗？")
+    check("漏选指标会追问", incomplete.missing == ["oni"] and incomplete.ambiguous, str(incomplete.missing))
+    check("漏选时不硬拦", intent_mod.effective_tags(incomplete) == [])
+    negated = intent_mod.postprocess(intent_mod.Intent(
+        required=["soi"], confidence=0.9,
+        scores={"soi": 0.95, "oni": 0.10},
+        spans={"soi": "SOI"},
+    ), "只看 SOI，不看 ONI")
+    check("否定指标不误判漏选", negated.missing == [], str(negated.missing))
 
     low = intent_mod.Intent(required=["soi"], confidence=0.3, source="model")
     high = intent_mod.Intent(required=["soi"], confidence=0.9, source="model")
