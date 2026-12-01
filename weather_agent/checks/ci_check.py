@@ -98,10 +98,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if regressions:
         print("[CI] 最近输出（便于定位失败用例）：")
-        print("\n".join(output.splitlines()[-40:]))
+        tail = "\n".join(output.splitlines()[-40:])
+        print(tail)
         print("[CI] 回归：")
         for item in regressions:
             print(f"  - {item}")
+        # GitHub Actions 注解：日志默认要登录才能看，注解是公开可读的
+        detail = tail.replace("%", "%25").replace("\n", "%0A")[:3500]
+        print(f"::error title=CI regression::{detail}")
         return 1
 
     print(f"[CI] 与基线一致或更好（基线 {baseline.get('passed')}/{baseline.get('total')}）")
