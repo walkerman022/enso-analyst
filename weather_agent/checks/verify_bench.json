@@ -2,12 +2,12 @@
   "ledger": 2000,
   "numbers_per_verify": 12,
   "linear": {
-    "cold_ms": 86.0,
-    "median_ms": 87.1
+    "cold_ms": 80.7,
+    "median_ms": 79.8
   },
   "indexed": {
-    "cold_ms": 117.9,
+    "cold_ms": 94.9,
     "median_ms": 0.1
   },
-  "speedup_median": 871.0
+  "speedup_median": 798.0
 }

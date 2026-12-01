@@ -29,7 +29,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from weather_agent import intent as intent_mod
+from weather_agent import evidence, intent as intent_mod
 from weather_agent import metrics, obs, pipeline, web_search
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.council import format_minutes, run_council
@@ -67,9 +67,15 @@ def _ask_sync(body: AskBody) -> dict[str, Any]:
     tags = intent_mod.effective_tags(parsed)
     agent = build_cached_agent()
     names = allowed_tools(body.question, tags)
-    with web_search.use_web(body.web):
-        text = pipeline.answer(agent, body.question, [], session_id=body.session_id,
-                               tool_names=names, tags=tags)
+    scope = f"http-{uuid.uuid4().hex}"
+    token = evidence.use_scope(scope)
+    try:
+        with web_search.use_web(body.web):
+            text = pipeline.answer(agent, body.question, [], session_id=body.session_id,
+                                   tool_names=names, tags=tags)
+    finally:
+        evidence.reset_scope(token)
+        evidence.reset(scope)
     return {"status": "ok", "answer": text, "intent": tags,
             "confidence": parsed.confidence, "web": body.web}
 

@@ -29,3 +29,6 @@ logs/
 
 # 运行产物（任务、会商纪要、索引、限流计数），本地保留
 weather_agent/data/
+
+# 测试生成的图表
+weather_agent/output/

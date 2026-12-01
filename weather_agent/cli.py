@@ -23,7 +23,7 @@ from weather_agent import evidence, metrics
 from weather_agent.cached_agent import build_cached_agent
 from weather_agent.router import should_convene
 from weather_agent.tool_router import allowed_tools
-from weather_agent import tool_guard, number_check, tool_semantics, intent as intent_mod, web_search
+from weather_agent import tool_guard, number_check, tool_semantics, intent as intent_mod, web_search, evidence
 from weather_agent.evidence_requirements import missing_evidence
 
 
@@ -45,6 +45,7 @@ def _needs_data(question: str) -> bool:
 def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | None = None,
             tool_names: list[str] | None = None, tags: list[str] | None = None) -> str:
     # 用了 session_id 就交给框架从会话记录里投影历史，不要再手动维护 history
+    scope = evidence.current_scope()
     before = metrics.snapshot(agent)
     started = time.perf_counter()
     # 意图明确的问题：程序先取数，再让模型基于数据回答，避免"没调对工具"
@@ -84,7 +85,7 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
         # 通用兜底：没有调工具，或答案里有无法核实的数值 → 纠正一次
         after_tools = metrics.snapshot(agent)["tool_calls"]
         tools_used = after_tools - before["tool_calls"]
-        checked = number_check.verify(text, scope="default")
+        checked = number_check.verify(text, scope=scope)
         gaps = missing_evidence(query, tags=tags)
         no_tool = tools_used <= 0 and not prefetched
         if no_tool or gaps or not checked.ok:
@@ -112,7 +113,7 @@ def _answer(agent, query: str, history: list[dict[str, str]], session_id: str | 
     try:
         from weather_agent.number_check import verify
 
-        checked = verify(text, scope="default")
+        checked = verify(text, scope=scope)
         metrics.record(
             mode="session" if session_id else "single",
             question=query,

@@ -129,7 +129,8 @@ def run_expert(spec: ExpertSpec, question: str, *, store: Any = None,
                run_id: str = "", debug: bool = False,
                cancellation_token: Any = None) -> dict[str, Any]:
     """跑一个专家角色，返回它的报告和账本条目数。"""
-    token = evidence.use_scope(spec.key)
+    scope = f"{run_id}:{spec.key}" if run_id else spec.key
+    token = evidence.use_scope(scope)
     try:
         agent = build_agent(
             name=spec.name,
@@ -137,7 +138,7 @@ def run_expert(spec: ExpertSpec, question: str, *, store: Any = None,
             instructions=spec.instructions,
             tools=spec.tools,
             guardrail_mode="annotate",
-            guardrail_scope=spec.key,
+            guardrail_scope=scope,
             model_calls=10,
             tool_calls=15,
             debug=debug,
@@ -176,7 +177,7 @@ def run_expert(spec: ExpertSpec, question: str, *, store: Any = None,
         "key": spec.key,
         "name": spec.name,
         "report": "[LA-CANCELLED] 已取消" if cancelled else text,
-        "evidence_count": len(evidence.entries(spec.key)),
+        "evidence_count": len(evidence.entries(scope)),
         "failed": cancelled,
         "error": "cancelled" if cancelled else None,
         "usage": usage,
@@ -226,9 +227,12 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False,
             print(f"\n===== {spec.name} =====")
             print(item["report"])
 
-    # 首席的账本是三组的并集：它引用任何一组的数值都算有出处
-    evidence.reset("council")
-    merged = evidence.merge_into("council", EXPERT_KEYS)
+    # 首席的账本是三组的并集：它引用任何一组的数值都算有出处。
+    # 按 run_id 前缀隔离，避免两场会商并发时互相污染。
+    chief_scope = f"{run_id}:council"
+    evidence.reset(chief_scope)
+    merged = evidence.merge_into(
+        chief_scope, [f"{run_id}:{key}" for key in EXPERT_KEYS])
 
     chief = build_agent(
         name="会商首席",
@@ -236,7 +240,7 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False,
         instructions=CHIEF_RULES,
         tools=[],              # 关键：不给取数工具，防止它自己另查一遍
         guardrail_mode="annotate",
-        guardrail_scope="council",
+        guardrail_scope=chief_scope,
         model_calls=3,
         tool_calls=CHIEF_TOOL_CALLS,
         debug=debug,
@@ -246,9 +250,13 @@ def run_council(question: str, *, debug: bool = False, verbose: bool = False,
     if cancellation_token is not None and cancellation_token.cancelled:
         verdict = "[LA-CANCELLED] 会商已取消，未生成首席结论"
     else:
-        verdict = chief.run(_chief_query(question, reports),
-                            session_id=f"{run_id}-chief" if run_id else None,
-                            cancellation_token=cancellation_token)
+        chief_token = evidence.use_scope(chief_scope)
+        try:
+            verdict = chief.run(_chief_query(question, reports),
+                                session_id=f"{run_id}-chief" if run_id else None,
+                                cancellation_token=cancellation_token)
+        finally:
+            evidence.reset_scope(chief_token)
     chief_after = metrics.snapshot(chief)
     verdict = verdict if isinstance(verdict, str) else str(verdict)
 

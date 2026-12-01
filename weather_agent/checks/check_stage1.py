@@ -685,6 +685,27 @@ def case_tool_router() -> None:
         ops_health.record("ONI", "ASO 2026", "2026-11-03", "error", None, 90, db_path=db)
         rate = ops_health.availability(db_path=db)["ONI"]["rate"]
         check("可用率按成功次数计算", rate == 0.5, str(rate))
+    from concurrent.futures import ThreadPoolExecutor
+    from weather_agent import evidence as _evidence
+    import weather_agent.service.api as _api
+    from weather_agent.intent import Intent as _Intent
+
+    original = (_api.intent_mod.classify, _api.build_cached_agent,
+                _api.pipeline.answer, _api.allowed_tools)
+    _api.intent_mod.classify = lambda q: _Intent(required=[], confidence=0.9)
+    _api.build_cached_agent = lambda: object()
+    _api.allowed_tools = lambda q, tags: None
+    _api.pipeline.answer = lambda *a, **k: _evidence.current_scope()
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            scopes = list(pool.map(
+                lambda i: _api._ask_sync(_api.AskBody(question=f"并发{i}"))["answer"], range(2)))
+    finally:
+        (_api.intent_mod.classify, _api.build_cached_agent,
+         _api.pipeline.answer, _api.allowed_tools) = original
+    check("并发请求账本作用域隔离", len(set(scopes)) == 2 and all(s.startswith("http-") for s in scopes), str(scopes))
+    check("请求结束后账本已释放", all(not _evidence.entries(scope) for scope in scopes))
+
     check("值域质检能拦住异常值", any("超出" in issue for issue in
           ops_health.quality("ONI", {"value": 12.0})))
     check("连续性质检能发现缺期", any("间隔" in issue for issue in ops_health.quality(
