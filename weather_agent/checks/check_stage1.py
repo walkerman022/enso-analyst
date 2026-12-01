@@ -633,6 +633,15 @@ def case_tool_router() -> None:
     check("关键词冲突触发追问", conflict.conflict and conflict.ambiguous and "SOI" in conflict.clarify)
     check("冲突不改原始置信度", conflict.confidence == 0.9, str(conflict.confidence))
     check("冲突时不硬拦", intent_mod.effective_tags(conflict) == [])
+    definition = intent_mod.postprocess(
+        intent_mod.Intent(required=["definition"], confidence=0.9), "SOI 是什么意思？")
+    check("定义题不误判冲突", not definition.conflict, str(definition.conflict))
+    plot_case = intent_mod.postprocess(
+        intent_mod.Intent(required=["plot"], confidence=0.9), "画一下 SOI 的图")
+    check("绘图题不误判冲突", not plot_case.conflict, str(plot_case.conflict))
+    vague = intent_mod.postprocess(
+        intent_mod.Intent(required=["oni"], ambiguous=True, confidence=0.8), "现在怎么样")
+    check("含糊但无追问文案时兜底", bool(vague.clarify), vague.clarify)
     check("高精度先验识别指标", intent_mod.keyword_prior("最近 SOI 怎么样") == {"soi"})
 
     low = intent_mod.Intent(required=["soi"], confidence=0.3, source="model")

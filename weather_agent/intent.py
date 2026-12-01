@@ -196,18 +196,31 @@ def keyword_prior(question: str) -> set[str]:
     return prior
 
 
+_INDICATOR_TAGS = {"soi", "oni", "regions"}
+
+
 def postprocess(result: Intent, question: str) -> Intent:
-    """冲突检测：明显关键词与标签完全不一致时，不硬拦，交给追问。"""
-    prior = keyword_prior(question)
-    if prior and result.required and not (prior & set(result.required)):
+    """冲突检测 + 追问兜底。
+
+    只比较“空间指标”标签：定义、绘图、预测、历史不是错指标，
+    不能因为问题里出现 SOI 就要求模型必须选 soi。
+    """
+    prior = keyword_prior(question) & _INDICATOR_TAGS
+    required = set(result.required) & _INDICATOR_TAGS
+    if prior and required and not (prior & required):
         # 不改模型原始 confidence：它不是校准概率，篡改反而让日志失真。
-        # 下游只看 conflict 标志；硬闸门由 effective_tags 关闭。
         result.conflict = True
         result.ambiguous = True
         prior_labels = [EVIDENCE[tag]["label"] for tag in sorted(prior) if tag in EVIDENCE]
-        result_labels = [EVIDENCE[tag]["label"] for tag in result.required if tag in EVIDENCE]
+        result_labels = [EVIDENCE[tag]["label"] for tag in sorted(required) if tag in EVIDENCE]
         result.clarify = (f"你提到 {'、'.join(prior_labels)}，但我的理解是 "
                           f"{'、'.join(result_labels)}。请确认你要看哪个指标？")
+
+    # 模型只给 ambiguous、不给追问文案时，补一句兜底，避免“标了含糊却直接回答”
+    if result.ambiguous and not result.clarify:
+        labels = [EVIDENCE[tag]["label"] for tag in result.required if tag in EVIDENCE]
+        target = "、".join(labels) if labels else "SOI、ONI 或 Niño 分区"
+        result.clarify = f"请确认你要看的具体指标和时间范围（例如：{target}）。"
     return result
 
 
