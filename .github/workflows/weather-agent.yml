@@ -19,6 +19,8 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
+      - name: Build knowledge index (cards only)
+        run: python -m weather_agent.knowledge.build_index --cards-only
       - name: Run weather_agent checks
         run: python weather_agent/checks/ci_check.py
       - name: Retrieval gate (keyword only)
