@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -99,6 +101,12 @@ confidence 表示你对 required 判定的把握，0 到 1；required 为空时�
 _TAG_RE = re.compile(r"^[a-z_]+$")
 _CACHE: dict[str, "Intent"] = {}
 
+# 意图调用重试策略：3 次机会，但总等待不超过 20 秒。
+# 30 秒 × 3 会把一次问答拖到一分半，所以单次 8 秒、整体 20 秒封顶。
+INTENT_ATTEMPTS = int(os.environ.get("WEATHER_INTENT_ATTEMPTS", "3") or 3)
+INTENT_TIMEOUT = float(os.environ.get("WEATHER_INTENT_TIMEOUT", "8") or 8)
+INTENT_DEADLINE = float(os.environ.get("WEATHER_INTENT_DEADLINE", "20") or 20)
+
 
 @dataclass
 class Intent:
@@ -174,18 +182,30 @@ def classify(question: str, *, use_cache: bool = True) -> Intent:
                       clarify=cached.clarify, reason=cached.reason,
                       confidence=cached.confidence, source="cache")
 
+    parsed = None
     try:
         credentials = load_credentials()
         from openai import OpenAI
-        client = OpenAI(api_key=credentials["api_key"], base_url=credentials["base_url"],
-                        timeout=30.0, max_retries=1)
-        response = client.chat.completions.create(
-            model=credentials["model"],
-            messages=[{"role": "system", "content": SYSTEM},
-                      {"role": "user", "content": question}],
-            temperature=0,
-        )
-        parsed = parse_intent(response.choices[0].message.content or "")
+        deadline = time.monotonic() + INTENT_DEADLINE
+        for attempt in range(max(1, INTENT_ATTEMPTS)):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.5:
+                break
+            try:
+                client = OpenAI(api_key=credentials["api_key"], base_url=credentials["base_url"],
+                                timeout=min(INTENT_TIMEOUT, remaining), max_retries=0)
+                response = client.chat.completions.create(
+                    model=credentials["model"],
+                    messages=[{"role": "system", "content": SYSTEM},
+                              {"role": "user", "content": question}],
+                    temperature=0,
+                )
+                parsed = parse_intent(response.choices[0].message.content or "")
+                if parsed is not None:
+                    break
+            except Exception:
+                # 超时/连接失败也重试，但受总 deadline 约束
+                parsed = None
     except Exception:
         parsed = None
 
