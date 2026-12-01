@@ -634,6 +634,11 @@ def case_tool_router() -> None:
     high = intent_mod.Intent(required=["soi"], confidence=0.9, source="model")
     check("低置信度不硬拦", intent_mod.effective_tags(low) == [])
     check("高置信度保留标签", intent_mod.effective_tags(high) == ["soi"])
+    fallback = intent_mod.keyword_fallback("最近 SOI 怎么样")
+    check("降级不启用硬闸门", intent_mod.effective_tags(fallback) == [])
+    from weather_agent import tool_guard
+    check("降级不预取", tool_guard.required_tools("最近 SOI 怎么样", []) == [])
+    check("正常标签仍可预取", tool_guard.required_tools("最近 SOI 怎么样", ["soi"]) == ["fetch_soi"])
 
     from weather_agent import web_search
     with web_search.use_web(True):

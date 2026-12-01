@@ -196,9 +196,13 @@ def classify(question: str, *, use_cache: bool = True) -> Intent:
 
 
 def effective_tags(intent: "Intent", threshold: float = 0.6) -> list[str]:
-    """低置信度不硬拦：宁可退回基线，也不要把正确调用误判成错工具。"""
+    """低置信度不硬拦；词表降级也不硬拦。
+
+    降级来自字面匹配，分不清“定义/比较/取数”，如果拿它限制工具或预取，
+    会把“SOI 是什么意思”当成取数问题。失败就退回基线，让模型自己选。
+    """
     if intent.source != "model":
-        return list(intent.required)
+        return []
     return list(intent.required) if intent.confidence >= threshold else []
 
 
