@@ -624,53 +624,11 @@ def case_tool_router() -> None:
     from weather_agent.cli import merge_clarification
     merged = merge_clarification("现在怎么样", "大气侧 SOI")
     check("澄清能与原问题合并", "现在怎么样" in merged and "大气侧 SOI" in merged, merged)
-    scored = intent_mod.parse_intent(
-        '{"required":["soi"],"confidence":0.9,"scores":{"soi":0.9,"oni":0.85}}')
-    check("候选分数差可计算", scored is not None and abs(scored.margin - 0.05) < 1e-6,
-          str(scored.margin if scored else None))
-    conflict = intent_mod.postprocess(
-        intent_mod.Intent(required=["oni"], confidence=0.9, scores={"oni": 0.9}), "最近 SOI 怎么样")
-    check("关键词冲突触发追问", conflict.conflict and conflict.ambiguous and "SOI" in conflict.clarify)
-    check("冲突不改原始置信度", conflict.confidence == 0.9, str(conflict.confidence))
-    check("冲突时不硬拦", intent_mod.effective_tags(conflict) == [])
-    definition = intent_mod.postprocess(
-        intent_mod.Intent(required=["definition"], confidence=0.9), "SOI 是什么意思？")
-    check("定义题不误判冲突", not definition.conflict, str(definition.conflict))
-    plot_case = intent_mod.postprocess(
-        intent_mod.Intent(required=["plot"], confidence=0.9), "画一下 SOI 的图")
-    check("绘图题不误判冲突", not plot_case.conflict, str(plot_case.conflict))
     vague = intent_mod.postprocess(
         intent_mod.Intent(required=["oni"], ambiguous=True, confidence=0.8), "现在怎么样")
     check("含糊但无追问文案时兜底", bool(vague.clarify), vague.clarify)
-    check("高精度先验识别指标", intent_mod.keyword_prior("最近 SOI 怎么样") == {"soi"})
-    check("泛词 span 不被接受", not intent_mod.span_supported(
-        "regions", "现在", "现在 SOI 和 ONI 怎么样？"))
-    check("真实线索 span 被接受", intent_mod.span_supported(
-        "regions", "Niño 分区", "Niño 分区和 ONI 怎么样？"))
-    mixed = intent_mod.postprocess(intent_mod.Intent(
-        required=["soi", "oni", "regions"], confidence=0.9,
-        scores={"soi": 0.95, "oni": 0.90, "regions": 0.64},
-        spans={"soi": "SOI", "oni": "ONI", "regions": "现在"},
-    ), "现在 SOI 和 ONI 怎么样？")
-    check("搭车标签被 span 过滤", mixed.required == ["soi", "oni"], str(mixed.required))
-    cut = intent_mod.postprocess(intent_mod.Intent(
-        required=["soi", "oni", "regions"], confidence=0.9,
-        scores={"soi": 0.95, "oni": 0.90, "regions": 0.64},
-    ), "SOI、ONI 和分区怎么样？")
-    check("低分标签被相对阈值剔除", cut.required == ["soi", "oni"], str(cut.required))
-    incomplete = intent_mod.postprocess(intent_mod.Intent(
-        required=["soi"], confidence=0.9,
-        scores={"soi": 0.95, "oni": 0.90},
-        spans={"soi": "SOI"},
-    ), "SOI 和 ONI 一致吗？")
-    check("漏选指标会追问", incomplete.missing == ["oni"] and incomplete.ambiguous, str(incomplete.missing))
-    check("漏选时不硬拦", intent_mod.effective_tags(incomplete) == [])
-    negated = intent_mod.postprocess(intent_mod.Intent(
-        required=["soi"], confidence=0.9,
-        scores={"soi": 0.95, "oni": 0.10},
-        spans={"soi": "SOI"},
-    ), "只看 SOI，不看 ONI")
-    check("否定指标不误判漏选", negated.missing == [], str(negated.missing))
+    check("多标签原样保留", intent_mod.parse_intent(
+        '{"required":["soi","oni"],"confidence":0.9}').required == ["soi", "oni"])
 
     low = intent_mod.Intent(required=["soi"], confidence=0.3, source="model")
     high = intent_mod.Intent(required=["soi"], confidence=0.9, source="model")

@@ -1,16 +1,15 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""语义意图识别：把问题映射到"需要哪些证据"，而不是匹配关键词。
+"""语义意图识别：把问题映射到“需要哪些证据”。
 
-为什么不再用词表：
-词表只能覆盖写过的说法，同义改写、否定、隐喻全漏。这里用一次模型调用做
-结构化判定，输出固定的证据标签；不确定时明确返回 ambiguous，由上层追问，
-而不是猜一个。
+方案 A（2026-12-01 简化）：
+- 一次 LLM 调用，只输出 required / ambiguous / clarify / confidence / reason
+- 代码只做白名单过滤、置信度门限、追问兜底
+- 不维护 scores / margin / coverage / spans / 线索词表
 
-输出协议（严格 JSON）：
-{"required": ["soi"], "ambiguous": false, "clarify": "", "reason": "..."}
-
-required 只能取 EVIDENCE 里的 tag；空数组表示不需要特定证据（闲聊/定义题）。
+为什么不再加规则：
+主流 Agent 的语义路由通常就是“模型结构化分类 + 置信度 + 追问”，
+规则堆多了，误判路径和解释成本都会上升。评估集发现错例后再补，不预先造规则。
 """
 
 from __future__ import annotations
@@ -92,14 +91,10 @@ SYSTEM = """你是 ENSO 分析系统的意图解析器。你的任务不是回�
 7. 不要解释，不要输出 Markdown，只输出 JSON。
 
 输出格式：
-{"required": [], "ambiguous": false, "clarify": "", "reason": "", "confidence": 0.0,
- "scores": {"soi": 0.0, "oni": 0.0}, "spans": {"soi": "原文短语"}}
+{"required": [], "ambiguous": false, "clarify": "", "reason": "", "confidence": 0.0}
 
 confidence 表示你对 required 判定的把握，0 到 1；required 为空时填 0。
-scores 只填你实际考虑过的标签，0 到 1；required 里的标签分数应最高。
-spans 给 required 里每个标签配一段用户问题中的原文短语，必须逐字出现在问题里；
-没有原文依据的标签不要列进 required，不要用"现在""怎么样"这类泛词充数。
-如果两个标签分数接近、你无法确定，ambiguous 填 true，不要硬选。"""
+不确定就返回 ambiguous=true 并写追问，不要硬选。"""
 
 _TAG_RE = re.compile(r"^[a-z_]+$")
 _CACHE: dict[str, "Intent"] = {}
@@ -112,12 +107,6 @@ class Intent:
     clarify: str = ""
     reason: str = ""
     confidence: float = 0.0
-    scores: dict[str, float] = field(default_factory=dict)
-    spans: dict[str, str] = field(default_factory=dict)
-    margin: float = 0.0
-    coverage: float = 0.0
-    missing: list[str] = field(default_factory=list)
-    conflict: bool = False
     source: str = "model"   # model / fallback / cache
 
     def labels(self) -> list[str]:
@@ -145,30 +134,10 @@ def parse_intent(text: str) -> Intent | None:
         confidence = float(payload.get("confidence") or 0.0)
     except (TypeError, ValueError):
         confidence = 0.0
-    raw_spans = payload.get("spans") or {}
-    spans: dict[str, str] = {}
-    if isinstance(raw_spans, dict):
-        for tag, value in raw_spans.items():
-            key = str(tag).strip().lower()
-            if key in EVIDENCE and isinstance(value, str) and value.strip():
-                spans[key] = value.strip()
-    raw_scores = payload.get("scores") or {}
-    scores: dict[str, float] = {}
-    if isinstance(raw_scores, dict):
-        for tag, value in raw_scores.items():
-            key = str(tag).strip().lower()
-            if key not in EVIDENCE:
-                continue
-            try:
-                scores[key] = max(0.0, min(1.0, float(value)))
-            except (TypeError, ValueError):
-                continue
     return Intent(required=tags, ambiguous=ambiguous,
                   clarify=str(payload.get("clarify") or "").strip(),
                   reason=str(payload.get("reason") or "").strip(),
-                  confidence=max(0.0, min(1.0, confidence)),
-                  scores=scores, spans=spans, margin=_margin(tags, scores),
-                  coverage=_coverage(tags, scores))
+                  confidence=max(0.0, min(1.0, confidence)))
 
 
 def keyword_fallback(question: str) -> Intent:
@@ -181,128 +150,8 @@ def keyword_fallback(question: str) -> Intent:
     return Intent(required=hits, confidence=0.5, source="fallback")
 
 
-CUES: dict[str, tuple[str, ...]] = {
-    "soi": ("soi", "南方涛动", "涛动指数", "南方振荡", "大气侧", "大气信号", "大气",
-            "气压差", "气压", "达尔文", "塔希提"),
-    "oni": ("oni", "nino3.4", "niño3.4", "nino 3.4", "海温距平", "海表温度", "海温",
-            "海洋侧", "海洋信号", "海洋", "东太平洋", "赤道太平洋", "厄尔尼诺指数"),
-    "regions": ("nino1", "nino2", "nino3", "nino4", "nino 1", "nino 2", "nino 3", "nino 4",
-                "分区", "分型", "四个区", "四个海区", "海区", "区域距平", "东部型", "中部型"),
-    "forecast": ("预测", "预报", "未来", "起报", "往后", "后面几个月", "未来几个月",
-                 "预估", "展望", "走势", "怎么走", "会怎样"),
-    "history": ("历史", "峰值", "最强", "1997", "1998", "2015", "2016", "1982", "1983",
-                "类比", "过去", "往年", "以往", "哪一年", "几次", "极值"),
-    "plot": ("画", "绘图", "作图", "曲线", "柱状图", "柱形图", "趋势图", "折线", "图表",
-             "可视化", "图"),
-    "definition": ("定义", "是什么", "什么意思", "含义", "判据", "标准", "区别",
-                   "怎么判断", "原理", "机制", "为什么", "成因"),
-}
-
-
-def _normalize(text: str) -> str:
-    return "".join(str(text).lower().split())
-
-
-def span_supported(tag: str, span: str | None, question: str) -> bool:
-    """span 必须是问题子串，且命中该标签的线索词。"""
-    if not span:
-        return False
-    if _normalize(span) not in _normalize(question):
-        return False
-    cues = CUES.get(tag)
-    if not cues:
-        return True
-    return any(_normalize(cue) in _normalize(span) for cue in cues)
-
-
-def _coverage(required: list[str], scores: dict[str, float]) -> float:
-    if not required or not scores:
-        return 0.0
-    return min(scores.get(tag, 0.0) for tag in required)
-
-
-def _margin(required: list[str], scores: dict[str, float]) -> float:
-    """主标签与最强未选标签的分数差；多标签取最小值。"""
-    if not required or not scores:
-        return 0.0
-    chosen = [scores.get(tag, 0.0) for tag in required]
-    others = [value for tag, value in scores.items() if tag not in required]
-    if not others:
-        return min(chosen)
-    return min(chosen) - max(others)
-
-
-def keyword_prior(question: str) -> set[str]:
-    """高精度先验：只抓明确指标词，用来发现模型的明显矛盾。"""
-    text = (question or "").lower()
-    prior: set[str] = set()
-    rules = {
-        "soi": ("soi", "南方涛动", "涛动指数", "大气侧", "大气信号", "大气"),
-        "oni": ("oni", "nino3.4", "niño3.4", "海温距平", "海温", "海洋侧", "海洋信号", "海洋"),
-        "regions": ("nino1", "nino2", "nino3", "nino4", "分区", "四个区", "四个海区", "海区"),
-        "forecast": ("预测", "预报", "未来三个月", "起报"),
-        "history": ("1997", "2015", "历史峰值", "最强"),
-    }
-    for tag, words in rules.items():
-        if any(word in text for word in words):
-            prior.add(tag)
-    return prior
-
-
-_INDICATOR_TAGS = {"soi", "oni", "regions"}
-
-
 def postprocess(result: Intent, question: str) -> Intent:
-    """span 校验 + 相对阈值 + 冲突检测 + 追问兜底。
-
-    只比较“空间指标”标签：定义、绘图、预测、历史不是错指标，
-    不能因为问题里出现 SOI 就要求模型必须选 soi。
-    """
-    # 1) span 校验：模型给了 spans 才启用，避免手工构造 Intent 被误删。
-    if result.spans:
-        prior_all = keyword_prior(question)
-        kept: list[str] = []
-        for tag in result.required:
-            if tag in prior_all or span_supported(tag, result.spans.get(tag), question):
-                kept.append(tag)
-        result.required = kept
-
-    # 2) 相对阈值 + 数量上限：防止 0.64 的搭车标签混进三意图。
-    if result.required and result.scores:
-        top = max(result.scores.get(tag, 0.0) for tag in result.required)
-        cutoff = max(0.6, top - 0.15)
-        result.required = [tag for tag in result.required
-                           if result.scores.get(tag, 0.0) >= cutoff]
-        if len(result.required) > 3:
-            result.required = sorted(result.required,
-                                     key=lambda tag: result.scores.get(tag, 0.0),
-                                     reverse=True)[:3]
-
-    prior = keyword_prior(question) & _INDICATOR_TAGS
-    required = set(result.required) & _INDICATOR_TAGS
-
-    # 3) 漏选检测：问题明确提到两个指标，模型只覆盖一个，且漏掉的标签分数不低。
-    # 排除 definition / plot：这两类本来就不需要把指标都列成 required。
-    if required and not ({"definition", "plot"} & set(result.required)):
-        missing = [tag for tag in sorted(prior - required)
-                   if result.scores.get(tag, 0.0) >= 0.6]
-        if missing:
-            result.missing = missing
-            result.ambiguous = True
-            if not result.clarify:
-                labels = [EVIDENCE[tag]["label"] for tag in missing if tag in EVIDENCE]
-                result.clarify = (f"你的问题里还提到 {'、'.join(labels)}，"
-                                  f"是否需要一起看？如果不需要，请说明只看当前指标。")
-    if prior and required and not (prior & required):
-        # 不改模型原始 confidence：它不是校准概率，篡改反而让日志失真。
-        result.conflict = True
-        result.ambiguous = True
-        prior_labels = [EVIDENCE[tag]["label"] for tag in sorted(prior) if tag in EVIDENCE]
-        result_labels = [EVIDENCE[tag]["label"] for tag in sorted(required) if tag in EVIDENCE]
-        result.clarify = (f"你提到 {'、'.join(prior_labels)}，但我的理解是 "
-                          f"{'、'.join(result_labels)}。请确认你要看哪个指标？")
-
-    # 模型只给 ambiguous、不给追问文案时，补一句兜底，避免“标了含糊却直接回答”
+    """只剩追问兜底：模型标了含糊但没给文案时，补一句。"""
     if result.ambiguous and not result.clarify:
         labels = [EVIDENCE[tag]["label"] for tag in result.required if tag in EVIDENCE]
         target = "、".join(labels) if labels else "SOI、ONI 或 Niño 分区"
@@ -323,10 +172,7 @@ def classify(question: str, *, use_cache: bool = True) -> Intent:
         cached = _CACHE[key]
         return Intent(required=list(cached.required), ambiguous=cached.ambiguous,
                       clarify=cached.clarify, reason=cached.reason,
-                      confidence=cached.confidence, scores=dict(cached.scores),
-                      spans=dict(cached.spans), margin=cached.margin,
-                      coverage=cached.coverage, missing=list(cached.missing),
-                      conflict=cached.conflict, source="cache")
+                      confidence=cached.confidence, source="cache")
 
     try:
         credentials = load_credentials()
@@ -353,12 +199,6 @@ def effective_tags(intent: "Intent", threshold: float = 0.6) -> list[str]:
     """低置信度不硬拦：宁可退回基线，也不要把正确调用误判成错工具。"""
     if intent.source != "model":
         return list(intent.required)
-    if intent.conflict or intent.missing:
-        return []
-    if intent.scores and len(intent.required) == 1 and intent.margin < 0.08:
-        return []
-    if intent.scores and len(intent.required) > 1 and intent.coverage < 0.6:
-        return []
     return list(intent.required) if intent.confidence >= threshold else []
 
 
