@@ -631,6 +631,7 @@ def case_tool_router() -> None:
     conflict = intent_mod.postprocess(
         intent_mod.Intent(required=["oni"], confidence=0.9, scores={"oni": 0.9}), "最近 SOI 怎么样")
     check("关键词冲突触发追问", conflict.conflict and conflict.ambiguous and "SOI" in conflict.clarify)
+    check("冲突不改原始置信度", conflict.confidence == 0.9, str(conflict.confidence))
     check("冲突时不硬拦", intent_mod.effective_tags(conflict) == [])
     check("高精度先验识别指标", intent_mod.keyword_prior("最近 SOI 怎么样") == {"soi"})
 

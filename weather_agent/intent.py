@@ -200,8 +200,9 @@ def postprocess(result: Intent, question: str) -> Intent:
     """冲突检测：明显关键词与标签完全不一致时，不硬拦，交给追问。"""
     prior = keyword_prior(question)
     if prior and result.required and not (prior & set(result.required)):
+        # 不改模型原始 confidence：它不是校准概率，篡改反而让日志失真。
+        # 下游只看 conflict 标志；硬闸门由 effective_tags 关闭。
         result.conflict = True
-        result.confidence = min(result.confidence, 0.4)
         result.ambiguous = True
         prior_labels = [EVIDENCE[tag]["label"] for tag in sorted(prior) if tag in EVIDENCE]
         result_labels = [EVIDENCE[tag]["label"] for tag in result.required if tag in EVIDENCE]
