@@ -643,6 +643,21 @@ def case_tool_router() -> None:
         intent_mod.Intent(required=["oni"], ambiguous=True, confidence=0.8), "现在怎么样")
     check("含糊但无追问文案时兜底", bool(vague.clarify), vague.clarify)
     check("高精度先验识别指标", intent_mod.keyword_prior("最近 SOI 怎么样") == {"soi"})
+    check("泛词 span 不被接受", not intent_mod.span_supported(
+        "regions", "现在", "现在 SOI 和 ONI 怎么样？"))
+    check("真实线索 span 被接受", intent_mod.span_supported(
+        "regions", "Niño 分区", "Niño 分区和 ONI 怎么样？"))
+    mixed = intent_mod.postprocess(intent_mod.Intent(
+        required=["soi", "oni", "regions"], confidence=0.9,
+        scores={"soi": 0.95, "oni": 0.90, "regions": 0.64},
+        spans={"soi": "SOI", "oni": "ONI", "regions": "现在"},
+    ), "现在 SOI 和 ONI 怎么样？")
+    check("搭车标签被 span 过滤", mixed.required == ["soi", "oni"], str(mixed.required))
+    cut = intent_mod.postprocess(intent_mod.Intent(
+        required=["soi", "oni", "regions"], confidence=0.9,
+        scores={"soi": 0.95, "oni": 0.90, "regions": 0.64},
+    ), "SOI、ONI 和分区怎么样？")
+    check("低分标签被相对阈值剔除", cut.required == ["soi", "oni"], str(cut.required))
 
     low = intent_mod.Intent(required=["soi"], confidence=0.3, source="model")
     high = intent_mod.Intent(required=["soi"], confidence=0.9, source="model")
