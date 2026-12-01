@@ -520,9 +520,13 @@ def case_vector_store() -> None:
         check("向量检索（跳过）", True, reason)
         check("跨语言检索（跳过）", True, reason)
 
-    # CI 只建卡片索引、不建向量：这种情况整体跳过，不拿“0 向量”判失败
+    # CI 只建卡片索引、不建向量：这种情况整体跳过，不拿“0 向量”判失败。
+    # 仍补齐 4 条断言，保证本地与 CI 的总数一致，基线才可比。
     if chunks == 0 or points == 0:
-        skipped(f"知识库或向量库为空（chunks={chunks}, vectors={points}）")
+        reason = f"知识库或向量库为空（chunks={chunks}, vectors={points}）"
+        check("向量条数与片段数一致（跳过）", True, reason)
+        check("向量库条目可读（跳过）", True, reason)
+        skipped(reason)
         return
 
     check("向量条数与片段数一致", points == chunks and chunks > 0, f"vectors={points} chunks={chunks}")
